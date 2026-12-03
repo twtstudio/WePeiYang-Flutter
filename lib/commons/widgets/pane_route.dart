@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../themes/template/wpy_theme_data.dart';
 import '../themes/wpy_theme.dart';
 import 'adaptive_viewport.dart';
+import 'ios_window_viewport.dart';
 
 /// 平行视界（列表-详情分栏）路由。
 ///
@@ -23,8 +24,10 @@ class PaneRoute<T> extends MaterialPageRoute<T> {
     super.settings,
     super.maintainState,
     super.fullscreenDialog,
+    this.edgeToEdge = false,
   });
 
+  final bool edgeToEdge;
   bool _isDetail = false;
 
   bool get isAnchor => PaneNavigatorObserver.isAnchor(this);
@@ -70,6 +73,7 @@ class PaneRoute<T> extends MaterialPageRoute<T> {
     if (!spec.isSplit || !(isAnchor || _isDetail)) {
       return _PaneFrame(
         rect: null,
+        edgeToEdge: edgeToEdge,
         child: super.buildTransitions(
             context, animation, secondaryAnimation, child),
       );
@@ -88,6 +92,7 @@ class PaneRoute<T> extends MaterialPageRoute<T> {
       valueListenable: PaneNavigatorObserver.instance.hasDetail,
       builder: (context, hasDetail, child) => _PaneFrame(
         rect: hasDetail ? spec.leftPane : null,
+        edgeToEdge: edgeToEdge,
         animate: true,
         divider: hasDetail,
         child: child!,
@@ -126,6 +131,7 @@ class _PaneFrame extends StatelessWidget {
     required this.rect,
     required this.child,
     this.covered = false,
+    this.edgeToEdge = false,
     this.animate = false,
     this.divider = false,
   });
@@ -133,6 +139,7 @@ class _PaneFrame extends StatelessWidget {
   /// 页面所在的栏，null 表示铺满窗口
   final Rect? rect;
   final bool covered;
+  final bool edgeToEdge;
   final bool animate;
   final bool divider;
   final Widget child;
@@ -142,11 +149,13 @@ class _PaneFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = MediaQuery.of(context);
-    final pane = rect ?? Offset.zero & data.size;
+    final content = IosWindowControls.contentOf(context, data);
+    final pane = rect?.shift(content.topLeft) ??
+        (edgeToEdge ? Offset.zero & data.size : content);
     final page = MediaQuery(
-      data: rect == null ? data : ViewportSpec.paneData(data, pane),
+      data: ViewportSpec.paneData(data, pane),
       child: ClipRect(
-        clipBehavior: rect == null ? Clip.none : Clip.hardEdge,
+        clipBehavior: pane == (Offset.zero & data.size) ? Clip.none : Clip.hardEdge,
         child: Offstage(offstage: covered, child: child),
       ),
     );
@@ -159,6 +168,12 @@ class _PaneFrame extends StatelessWidget {
           curve: Curves.easeOutCubic,
           child: page,
         ),
+        if (!edgeToEdge && rect == null &&
+            IosWindowControls.maybeOf(context)?.verticalEdge != null)
+          Positioned.fill(child: IosSideWash(
+            color: WpyTheme.maybeOf(context)?.get(WpyColorKey.primaryActionColor) ??
+                Theme.of(context).colorScheme.primary,
+          )),
         if (divider)
           Positioned(
             key: const ValueKey('divider'),

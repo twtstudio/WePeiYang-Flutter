@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart'
     hide RefreshIndicator, RefreshIndicatorState;
-import 'package:flutter/material.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
 import 'package:we_pei_yang_flutter/auth/auth_router.dart';
 import 'package:we_pei_yang_flutter/auth/view/user/user_avatar_image.dart';
@@ -20,6 +19,7 @@ import 'package:we_pei_yang_flutter/message/model/message_provider.dart';
 
 import '../../commons/themes/wpy_theme.dart';
 import '../../commons/widgets/w_button.dart';
+import '../../commons/widgets/ios_window_viewport.dart';
 import '../feedback_router.dart';
 import 'components/change_nickname_dialog.dart';
 import 'components/feed_card.dart';
@@ -105,13 +105,17 @@ class _ProfilePageState extends State<ProfilePage> {
         return post;
       },
     ));
+    final duo = IosWindowControls.isDuoOf(context);
     var postListShow;
     if (_postList.length.isZero) {
       postListShow = Container(
           height: 430,
           alignment: Alignment.center,
           child: Text("暂无冒泡", style: TextUtil.base.oldThirdAction(context)));
-    } else if (context.paneDesignWidth > 390.0 * 2) {
+    } else if (duo
+        ? IosWindowControls.contentOf(context, MediaQuery.of(context)).width >
+            780.w
+        : context.paneDesignWidth > 780) {
       // 宽屏放得下两列时按瀑布流排布，每列 390~585，由框架决定列数
       postListShow = MasonryGridView.extent(
         shrinkWrap: true,
@@ -129,8 +133,61 @@ class _ProfilePageState extends State<ProfilePage> {
         children: postLists,
       );
     }
-    //静态header，头像和资料以及appbar
-    Widget appBar = Stack(
+    Widget body = ListView(
+      padding: duo ? EdgeInsets.zero : null,
+      children: [
+        duo ? _profileHeader(context) : _standardHeader(context),
+        AnimatedSwitcher(
+          duration: Duration(milliseconds: 300),
+          child: Container(
+            key: ValueKey(_refreshController.isRefresh),
+            color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
+            child: IosWindowContent(child: postListShow),
+          ),
+        )
+      ],
+    );
+
+    return DecoratedBox(
+      decoration: duo
+          ? BoxDecoration(
+              color:
+                  WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor))
+          : BoxDecoration(
+              gradient: WpyTheme.of(context)
+                  .getGradient(WpyColorSetKey.backgroundGradient)),
+      child: SafeArea(
+        top: !duo,
+        left: !duo,
+        right: !duo,
+        child: SmartRefresher(
+          physics: BouncingScrollPhysics(),
+          controller: _refreshController,
+          header: RefreshHeader(context),
+          footer: ClassicFooter(
+            textStyle: TextStyle(
+                color:
+                    WpyTheme.of(context).get(WpyColorKey.secondaryTextColor)),
+            idleText: '没有更多数据了:>',
+            idleIcon: Icon(Icons.check,
+                color:
+                    WpyTheme.of(context).get(WpyColorKey.secondaryTextColor)),
+          ),
+          enablePullDown: true,
+          onRefresh: _onRefresh,
+          enablePullUp: true,
+          onLoading: _onLoading,
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  Widget _standardHeader(BuildContext context) {
+    final current = CommonPreferences.levelPoint.value;
+    final start = CommonPreferences.curLevelPoint.value;
+    final next = CommonPreferences.nextLevelPoint.value;
+    return Stack(
       children: [
         Column(
           mainAxisAlignment: MainAxisAlignment.start,
@@ -263,12 +320,10 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                             SizedBox(height: 6.h),
                             LevelProgress(
-                              value: (CommonPreferences.levelPoint.value -
-                                          CommonPreferences.curLevelPoint.value)
-                                      .toDouble() /
-                                  (CommonPreferences.nextLevelPoint.value -
-                                          CommonPreferences.curLevelPoint.value)
-                                      .toDouble(),
+                              value: next > start
+                                  ? ((current - start) / (next - start))
+                                      .clamp(0.0, 1.0)
+                                  : 0,
                             ),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
@@ -304,15 +359,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           Navigator.pushNamed(context, FeedbackRouter.mailbox);
                         },
                       ),
-                      // SizedBox(width: 10.w),
-                      // CustomCard(
-                      //   image: 'assets/images/mylike.png',
-                      //   text: '我的点赞',
-                      //   onPressed: () {
-                      //     Navigator.pushNamed(context, FeedbackRouter.mailbox);
-                      //   },
-                      // ),
-                      // TODO: 等后端修好再打开
                       SizedBox(width: 10.w),
                       CustomCard(
                         image: 'assets/images/history.png',
@@ -363,49 +409,146 @@ class _ProfilePageState extends State<ProfilePage> {
         )
       ],
     );
+  }
 
-    Widget body = ListView(
-      children: [
-        appBar,
-        AnimatedSwitcher(
-          duration: Duration(milliseconds: 300),
-          child: Container(
-            key: ValueKey(_refreshController.isRefresh),
-            color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-            child: postListShow,
-          ),
-        )
-      ],
-    );
-
-    return Container(
-      //改背景色用
+  Widget _profileHeader(BuildContext context) {
+    final theme = WpyTheme.of(context);
+    final surface = theme.get(WpyColorKey.primaryBackgroundColor);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
+    return DecoratedBox(
       decoration: BoxDecoration(
-          gradient: WpyTheme.of(context)
-              .getGradient(WpyColorSetKey.backgroundGradient)),
+          gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color.alphaBlend(accent.withValues(alpha: .30), surface),
+          Color.alphaBlend(accent.withValues(alpha: .10), surface),
+          surface
+        ],
+      )),
       child: SafeArea(
-        bottom: true,
-        child: SmartRefresher(
-          physics: BouncingScrollPhysics(),
-          controller: _refreshController,
-          header: RefreshHeader(context),
-          footer: ClassicFooter(
-            textStyle: TextStyle(
-                color:
-                    WpyTheme.of(context).get(WpyColorKey.secondaryTextColor)),
-            idleText: '没有更多数据了:>',
-            idleIcon: Icon(Icons.check,
-                color:
-                    WpyTheme.of(context).get(WpyColorKey.secondaryTextColor)),
-          ),
-          enablePullDown: true,
-          onRefresh: _onRefresh,
-          enablePullUp: true,
-          onLoading: _onLoading,
-          child: body,
-        ),
+        left: false,
+        right: false,
+        bottom: false,
+        child: IosWindowContent(
+            child: Padding(
+          padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 18.h),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              IconButton(
+                  tooltip: '站内信',
+                  icon: const Icon(Icons.mail_outline_rounded),
+                  color: theme.get(WpyColorKey.labelTextColor),
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AuthRouter.mailbox)),
+              IconButton(
+                  tooltip: '设置',
+                  icon: const Icon(Icons.settings_outlined),
+                  color: theme.get(WpyColorKey.labelTextColor),
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AuthRouter.setting)
+                          .then((_) {
+                        if (mounted) _refreshController.requestRefresh();
+                      })),
+            ]),
+            LayoutBuilder(builder: (context, constraints) {
+              if (constraints.maxWidth >= 680.w &&
+                  constraints.maxWidth >= 560) {
+                return Row(children: [
+                  Expanded(flex: 5, child: _identity(context)),
+                  SizedBox(width: 24.w),
+                  Expanded(flex: 4, child: _shortcuts(context)),
+                ]);
+              }
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _identity(context),
+                    SizedBox(height: 18.h),
+                    _shortcuts(context),
+                  ]);
+            }),
+          ]),
+        )),
       ),
     );
+  }
+
+  Widget _identity(BuildContext context) {
+    final theme = WpyTheme.of(context);
+    final current = CommonPreferences.levelPoint.value;
+    final start = CommonPreferences.curLevelPoint.value;
+    final next = CommonPreferences.nextLevelPoint.value;
+    final meta = TextUtil.base.ProductSans.infoText(context).w600.sp(13);
+    return Row(children: [
+      WButton(
+        onPressed: () =>
+            Navigator.pushNamed(context, AuthRouter.avatarCrop).then((_) {
+          if (mounted) _refreshController.requestRefresh();
+        }),
+        child: Hero(
+            tag: 'avatar',
+            child: UserAvatarImage(
+                size: 86.w,
+                iconColor: theme.get(WpyColorKey.primaryBackgroundColor),
+                context: context)),
+      ),
+      SizedBox(width: 12.w),
+      Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Flexible(
+              child: Text(CommonPreferences.lakeNickname.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextUtil.base.ProductSans.label(context).w700.sp(20))),
+          SizedBox(width: 6.w),
+          LevelUtil(
+              big: true,
+              style: TextUtil.base.bright(context).w100.sp(12),
+              level: CommonPreferences.level.value.toString()),
+          IconButton(
+              tooltip: '修改昵称',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.edit_outlined, size: 17.w),
+              color: theme.get(WpyColorKey.primaryActionColor),
+              onPressed: () => showDialog(
+                  context: context, builder: (_) => ChangeNicknameDialog())),
+        ]),
+        Wrap(spacing: 12.w, children: [
+          Text(CommonPreferences.userNumber.value, style: meta),
+          Text(
+              "MPID: ${CommonPreferences.lakeUid.value.toString().padLeft(6, '0')}",
+              style: meta),
+        ]),
+        if (next > start) ...[
+          SizedBox(height: 7.h),
+          LevelProgress(
+              value: ((current - start) / (next - start)).clamp(0.0, 1.0)),
+          SizedBox(height: 3.h),
+          Text(
+              '还需 ${(next - current).clamp(0, next)} 点经验升至下一级 ($current/$next)',
+              style: TextUtil.base.ProductSans.secondary(context).sp(10)),
+        ],
+      ])),
+    ]);
+  }
+
+  Widget _shortcuts(BuildContext context) {
+    return Row(spacing: 10.w, children: [
+      for (final item in [
+        ('assets/images/mymsg.png', '消息中心', FeedbackRouter.mailbox),
+        ('assets/images/history.png', '历史浏览', FeedbackRouter.history),
+        ('assets/images/myfav.png', '我的收藏', FeedbackRouter.collection),
+      ])
+        Expanded(
+            child: CustomCard(
+                image: item.$1,
+                text: item.$2,
+                onPressed: () => Navigator.pushNamed(context, item.$3))),
+    ]);
   }
 }
 
@@ -428,8 +571,8 @@ class CustomCard extends StatelessWidget {
         onPressed.call();
       },
       child: Container(
-        width: 113.w,
-        height: 90.h,
+        width: IosWindowControls.isDuoOf(context) ? double.infinity : 113.w,
+        height: IosWindowControls.isDuoOf(context) ? 74.h : 90.h,
         decoration: BoxDecoration(
           color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
           borderRadius: BorderRadius.circular(15),

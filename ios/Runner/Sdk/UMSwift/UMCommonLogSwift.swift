@@ -10,7 +10,9 @@ import Foundation
 class UMCommonLogSwift: NSObject {
     
     static func setUpUMCommonLogManager(){
+        #if !targetEnvironment(simulator)
         UMCommonLogManager.setUp()
+        #endif
     }
     
 }

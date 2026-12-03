@@ -43,10 +43,10 @@ extension Channel {
         "com.twt.service/" + symbolDict[self]!
     }
     
-    func methodHandler() -> FlutterMethodCallHandler? {
+    func methodHandler(currentScreen: @escaping () -> UIScreen?) -> FlutterMethodCallHandler? {
         switch self {
         case .localSetting:
-            return localSettingHandler()
+            return localSettingHandler(currentScreen: currentScreen)
         case .push:
             return pushSettingHandler()
         case .umengStatistics:
@@ -56,7 +56,7 @@ extension Channel {
         case .theme:
             return themeHandler()
         case .deviceInfo:
-            return deviceInfoHandler()
+            return deviceInfoHandler(currentScreen: currentScreen)
         }
     }
 }
@@ -64,10 +64,11 @@ extension Channel {
 extension AppDelegate {
     
     // channel
-    func configureChannels(controller: FlutterViewController) {
+    func configureChannels(messenger: FlutterBinaryMessenger, currentScreen: @escaping () -> UIScreen?) {
+        flutterChannels.removeAll()
         for chan in Channel.allCases {
-            let channel = FlutterMethodChannel(name: chan.getSymbol(), binaryMessenger: controller.binaryMessenger)
-            channel.setMethodCallHandler(chan.methodHandler())
+            let channel = FlutterMethodChannel(name: chan.getSymbol(), binaryMessenger: messenger)
+            channel.setMethodCallHandler(chan.methodHandler(currentScreen: currentScreen))
             flutterChannels.append(WChannel(name: chan.getSymbol(), channel: channel))
         }
     }
