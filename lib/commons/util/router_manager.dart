@@ -41,6 +41,7 @@ class RouterManager {
     final builder = routeName == null ? null : _routers[routeName];
     if (builder != null) {
       return PaneRoute(
+          edgeToEdge: routeName == HomeRouter.home || routeName!.startsWith('login/'),
           builder: (ctx) => builder(settings.arguments), settings: settings);
     }
 
@@ -55,6 +56,7 @@ class RouterManager {
         CommonPreferences.isLogin.value ? HomeRouter.home : AuthRouter.login;
     debugPrint('Unknown external route: $routeName, fallback to $fallbackName');
     return PaneRoute(
+        edgeToEdge: true,
         builder: (ctx) => _routers[fallbackName]!(null),
         settings: RouteSettings(name: fallbackName));
   }

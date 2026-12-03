@@ -22,17 +22,15 @@ struct Storage {
     static let flutter = UserDefaults.standard
     
     static func saveDataToGroupStorage(data: String, in fileName: String) {
-        let GroupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: GROUP_NAME)
-        let fileURL = GroupURL?.appendingPathComponent("widgetdata-\(fileName).data")
-        FileManager.default.createFile(atPath: fileURL!.path, contents: data.data(using: .utf8))
+        guard let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: GROUP_NAME) else { return }
+        let fileURL = groupURL.appendingPathComponent("widgetdata-\(fileName).data")
+        try? data.write(to: fileURL, atomically: true, encoding: .utf8)
     }
     
     static func getDataFromGroupStorage(key: String) -> String {
-        let GroupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: GROUP_NAME)
-        let fileURL = GroupURL?.appendingPathComponent("widgetdata-\(key).data")
-        
-        let data = try? String(contentsOf: fileURL!, encoding: .utf8)
-        return data ?? ""
+        guard let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: GROUP_NAME) else { return "" }
+        let fileURL = groupURL.appendingPathComponent("widgetdata-\(key).data")
+        return (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
     }
 }
 
@@ -115,7 +113,7 @@ struct SwiftStorage {
     static let courseTable = Store<CourseTable>(StorageKey.courseData)
 
     static func removeAll() {
-        UserDefaults.standard.removePersistentDomain(forName: "group.com.wepeiyang")
+        Storage.removeAll()
     }
 
 }

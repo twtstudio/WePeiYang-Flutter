@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import '../ios_window_viewport.dart';
+
 import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
@@ -44,7 +48,9 @@ class DialogSize {
 
   factory DialogSize.getSize(BuildContext context) {
     final windowWidth = MediaQuery.of(context).size.width;
-    final dialogWidth = windowWidth * 0.77;
+    final width = windowWidth * 0.77;
+    final dialogWidth =
+        IosWindowControls.isDuoOf(context) ? math.min(width, 400.0) : width;
     final horizontalPadding = dialogWidth * 0.1;
     final verticalPadding = dialogWidth * 0.07;
     final dialogRadius = dialogWidth * 0.077;

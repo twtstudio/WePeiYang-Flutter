@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:we_pei_yang_flutter/auth/model/banner_pic.dart';
@@ -17,6 +18,7 @@ import 'package:we_pei_yang_flutter/commons/util/text_util.dart';
 import 'package:we_pei_yang_flutter/commons/util/time.util.dart';
 import 'package:we_pei_yang_flutter/commons/util/toast_provider.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/colored_icon.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/ios_window_viewport.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/scroll_synchronizer.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/w_button.dart';
 import 'package:we_pei_yang_flutter/gpa/view/gpa_curve_detail.dart';
@@ -152,15 +154,18 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
       children: [
         _buildBackground(),
         SafeArea(
+          left: !IosWindowControls.isDuoOf(context),
+          right: !IosWindowControls.isDuoOf(context),
           bottom: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildGreeting(),
+              IosWindowContent(child: _buildGreeting()),
               // 按首页自身的宽度选择布局（不含侧边导航栏）
               Expanded(
                 child: LayoutBuilder(builder: (context, constraints) {
-                  final width = constraints.maxWidth;
+                  final width = math.min(constraints.maxWidth,
+                      IosWindowControls.contentOf(context, MediaQuery.of(context)).width);
                   return _buildScrollBody(
                     wrapTools: width >= _largeMinWidth.w,
                     sideBySide: width >= _panelsMinWidth.w,
@@ -217,13 +222,19 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
   /// （不再露出底部的背景色）。手机上与原来一致；较宽时功能卡片换行铺开，
   /// 足够宽时自习室/GPA/考表三栏并排。
   Widget _buildScrollBody({bool wrapTools = false, bool sideBySide = false}) {
+    final controls = IosWindowControls.maybeOf(context);
+    final edge = controls?.isIPhoneDuo == true && controls?.window == MediaQuery.sizeOf(context) ? controls?.verticalEdge : null;
+    final radius = BorderRadius.only(
+      topLeft: edge == AxisDirection.left ? Radius.zero : Radius.circular(edge == null ? 40.r : 20.r),
+      topRight: edge == AxisDirection.right ? Radius.zero : Radius.circular(edge == null ? 40.r : 20.r),
+    );
     return Provider<ScrollSynchronizer>(
       create: (_) => ScrollSynchronizer.fromExist(_sc),
       child: ListenableBuilder(
         listenable: useRound,
         builder: (context, child) => ClipRRect(
           borderRadius: useRound.value
-              ? BorderRadius.vertical(top: Radius.circular(40.r))
+              ? radius
               : BorderRadius.zero,
           child: child,
         ),
@@ -233,17 +244,17 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
             builder: (context, viewport) => ListView(
               controller: _sc,
               children: [
-                TodayCoursesWidget(),
+                IosWindowContent(child: TodayCoursesWidget()),
                 SizedBox(
                   height: math.max(viewport.maxHeight, _minSheetHeight.h),
                   child: _buildSheet(
                     margin: EdgeInsets.only(top: 20.h),
                     // 一直延伸到屏幕底部，只有上方是圆角
-                    radius: BorderRadius.vertical(top: Radius.circular(40.r)),
-                    child: Column(
+                    radius: radius,
+                    child: IosWindowContent(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(height: 40.h),
+                        SizedBox(height: controls?.isIPhoneDuo == true ? (wrapTools ? 22.h : 32.h) : 40.h),
                         ..._buildTools(wrap: wrapTools),
                         Expanded(
                           child: sideBySide
@@ -251,7 +262,7 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
                               : _buildInfoTabs(),
                         ),
                       ],
-                    ),
+                    )),
                   ),
                 ),
               ],
@@ -346,17 +357,20 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
   /// 自习室 / GPA / 考表：标签栏 + 占满剩余高度的内容区。
   /// 底部留出导航栏的高度（导航栏浮在页面之上）。
   Widget _buildInfoTabs() {
+    final duo = IosWindowControls.isDuoOf(context);
     final theme = WpyTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 30.w),
+          padding: EdgeInsets.symmetric(horizontal: duo ? 16.w : 30.w),
           child: TabBar(
+              isScrollable: duo,
+              tabAlignment: duo ? TabAlignment.start : null,
               controller: _tc,
               dividerHeight: 0,
               labelStyle: TextUtil.base.w400.sp(14),
-              labelPadding: EdgeInsets.zero,
+              labelPadding: duo ? EdgeInsets.symmetric(horizontal: 10.w) : EdgeInsets.zero,
               labelColor: theme.get(WpyColorKey.basicTextColor),
               unselectedLabelColor: theme.get(WpyColorKey.secondaryTextColor),
               indicator: CustomIndicator(
@@ -382,10 +396,25 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
   }
 }
 
-class SliverCardsWidget extends StatelessWidget {
+class SliverCardsWidget extends StatefulWidget {
   final List<CardBean> cards;
   final List<int> order;
-  final ScrollController controller = ScrollController();
+  /// 宽屏时换行铺开显示全部卡片（手机上为可拖动排序的横向列表）
+  final bool wrap;
+
+  SliverCardsWidget(this.cards, {this.wrap = false})
+      : order = CommonPreferences.sanitizedDisplayOrder();
+
+  @override
+  State<SliverCardsWidget> createState() => _SliverCardsWidgetState();
+}
+
+class _SliverCardsWidgetState extends State<SliverCardsWidget> {
+  final _gridKey = GlobalKey();
+  List<int> get order => widget.order;
+  List<CardBean> get cards => widget.cards;
+  bool get wrap => widget.wrap;
+
   static List<String> peiyangLabel = [
     '课程表',
     '入校码',
@@ -397,17 +426,11 @@ class SliverCardsWidget extends StatelessWidget {
     // '失物招领'
   ];
 
-  /// 宽屏时换行铺开显示全部卡片（手机上为可拖动排序的横向列表）
-  final bool wrap;
-
-  SliverCardsWidget(this.cards, {this.wrap = false})
-      : order = CommonPreferences.sanitizedDisplayOrder();
-
-  Widget _buildItem(BuildContext context, int i) {
+  Widget _buildItem(BuildContext context, int i, {Widget? tile}) {
     final cardBean = cards[order[i]];
     final isWeb = !peiyangLabel.contains(cardBean.label);
     return WButton(
-      key: ValueKey(cardBean.route),
+      key: ValueKey(tile == null ? cardBean.route : order[i].toString()),
       onPressed: () async {
         if (!isWeb) {
           Navigator.pushNamed(context, cardBean.route);
@@ -418,12 +441,13 @@ class SliverCardsWidget extends StatelessWidget {
           ToastProvider.error('请检查网络状态');
         }
       },
-      child: generateCard(context, cardBean),
+      child: tile ?? generateCard(context, cardBean),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (IosWindowControls.isDuoOf(context)) return _duoGrid(context);
     if (wrap) {
       return Padding(
         padding: EdgeInsets.only(left: 16.h),
@@ -460,6 +484,112 @@ class SliverCardsWidget extends StatelessWidget {
       height: 100.h,
       width: double.infinity,
       child: cardList,
+    );
+  }
+
+  Widget _duoGrid(BuildContext context) {
+    if (order.isEmpty) return const SizedBox.shrink();
+    final columns = (order.length + 1) ~/ 2;
+    final rows = order.length == 1 ? 1 : 2;
+    final gap = 8.w;
+    final scaler = MediaQuery.textScalerOf(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final minWidth = math.max(76.w, 64.0);
+        final width = math.max(
+            constraints.maxWidth, columns * minWidth + (columns - 1) * gap);
+        final tileWidth = (width - (columns - 1) * gap) / columns;
+        final compact = tileWidth < 142.w;
+        final labelHeight = 1.5 * scaler.scale(13.sp) +
+            (compact ? 2 : 1) * 1.35 * scaler.scale(10.sp);
+        final height = compact
+            ? math.max(76.h, 31.w + 8.h + labelHeight)
+            : math.max(64.h, labelHeight + 12.h);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            height: height * rows + gap * (rows - 1),
+            child: ReorderableBuilder<int>(
+              enableScrollingWhileDragging: false,
+              onReorder: (reorder) {
+                final updated = reorder(order);
+                setState(() {
+                  order.setAll(0, updated);
+                  CommonPreferences.displayOrder.value = order.join(',');
+                });
+              },
+              children: [
+                for (var i = 0; i < order.length; i++)
+                  _buildItem(context, i,
+                      tile: _duoTile(context, cards[order[i]], compact)),
+              ],
+              builder: (children) => GridView(
+                key: _gridKey,
+                primary: false,
+                padding: EdgeInsets.zero,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: height,
+                  mainAxisSpacing: gap,
+                  crossAxisSpacing: gap,
+                ),
+                children: children,
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _duoTile(BuildContext context, CardBean card, bool compact) {
+    final icon = Container(
+      width: compact ? 31.w : 40.w,
+      height: compact ? 31.w : 40.w,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: WpyTheme.of(context)
+              .get(WpyColorKey.primaryActionColor)
+              .withValues(alpha: .10)),
+      child: ColoredIcon(card.path,
+          key: ValueKey(card.path),
+          color: WpyTheme.of(context).primary,
+          width: compact ? 20.w : 24.w),
+    );
+    final labels = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        Text(card.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextUtil.base.label(context).w600.sp(13)),
+        SizedBox(
+          height: (compact ? 2 : 1) * 1.35 * MediaQuery.textScalerOf(context).scale(10.sp),
+          child: Text(compact ? card.eng : card.eng.replaceAll('-\n', '-').replaceAll('\n', ' '),
+              maxLines: compact ? 2 : 1,
+              textAlign: compact ? TextAlign.center : TextAlign.start,
+              overflow: TextOverflow.ellipsis,
+              style: TextUtil.base.secondary(context).sp(10).copyWith(height: 1.25)),
+        ),
+      ],
+    );
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 4.w : 10.w),
+      decoration: MapAndCalenderState().cardDecoration(context),
+      child: compact
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [icon, SizedBox(height: 3.h), labels])
+          : Row(
+              children: [icon, SizedBox(width: 9.w), Expanded(child: labels)]),
     );
   }
 
