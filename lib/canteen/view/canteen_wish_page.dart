@@ -373,6 +373,7 @@ class _WishDialogState extends State<_WishDialog> {
       final http = switch (error) {
         DioException failure => failure.response?.statusCode,
         CanteenApiException failure => failure.httpStatus,
+        CanteenResponseFormatException failure => failure.httpStatus,
         _ => null,
       };
       final code = switch (error) {
@@ -381,8 +382,11 @@ class _WishDialogState extends State<_WishDialog> {
         _ => null,
       };
       if (kDebugMode) {
-        final reason =
-            error is DioException ? error.type.name : error.runtimeType;
+        final reason = switch (error) {
+          DioException failure => failure.type.name,
+          CanteenResponseFormatException failure => failure.message,
+          _ => error.runtimeType,
+        };
         debugPrint(
           '[CanteenWish] POST /api/v1/users/me/wishes '
           'http=${http ?? '-'} code=${code ?? '-'} reason=$reason',

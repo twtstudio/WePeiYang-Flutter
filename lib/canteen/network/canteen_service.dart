@@ -428,17 +428,25 @@ class CanteenService {
           await _authenticatedOptions(contentType: Headers.jsonContentType),
     );
     final status = response.statusCode;
-    final data = _readResponseData(response.data, httpStatus: status);
-    if (status != 200 && status != 201) {
-      throw const FormatException('创建许愿接口返回了意外的 HTTP 状态');
+    try {
+      final data = _readResponseData(
+        response.data,
+        httpStatus: status,
+        acceptCreatedCode: true,
+      );
+      if (status != 200 && status != 201) {
+        throw const FormatException('创建许愿接口返回了意外的 HTTP 状态');
+      }
+      final wish = _readObject(data);
+      final id = wish['id'];
+      if (id is! int || id < 1) {
+        throw const FormatException('创建许愿响应缺少有效的许愿 ID');
+      }
+      final wishStatus = wish['status'];
+      return wishStatus is String ? wishStatus.trim().toUpperCase() : '';
+    } on FormatException catch (error) {
+      throw CanteenResponseFormatException(status, error.message);
     }
-    final wish = _readObject(data);
-    final id = wish['id'];
-    if (id is! int || id < 1) {
-      throw const FormatException('创建许愿响应缺少有效的许愿 ID');
-    }
-    final wishStatus = wish['status'];
-    return wishStatus is String ? wishStatus.trim().toUpperCase() : '';
   }
 
   Future<void> withdrawMyWish(int wishId) async {
@@ -568,7 +576,11 @@ class CanteenService {
     if (status != 200 && status != 201) {
       throw CanteenReviewResponseException(status, '意外的 HTTP 状态码');
     }
-    return _readReviewResponse(response, dishId: dishId);
+    return _readReviewResponse(
+      response,
+      dishId: dishId,
+      acceptCreatedCode: true,
+    );
   }
 
   Future<CanteenReviewItem> updateDishReview(
@@ -642,10 +654,15 @@ class CanteenService {
     Response<Object?> response, {
     int? dishId,
     int? reviewId,
+    bool acceptCreatedCode = false,
   }) {
     final status = response.statusCode;
     try {
-      final data = _readResponseData(response.data, httpStatus: status);
+      final data = _readResponseData(
+        response.data,
+        httpStatus: status,
+        acceptCreatedCode: acceptCreatedCode,
+      );
       final review = CanteenReviewItem.fromJson(_readObject(data));
       if ((review.id ?? 0) <= 0) {
         throw const FormatException('评价响应缺少有效的评价 ID');
@@ -852,7 +869,11 @@ class CanteenService {
     if (response.statusCode != status) {
       throw CanteenResponseFormatException(response.statusCode, '意外的 HTTP 状态码');
     }
-    return _readObject(_readResponseData(response.data, httpStatus: status));
+    return _readObject(_readResponseData(
+      response.data,
+      httpStatus: status,
+      acceptCreatedCode: status == 201,
+    ));
   }
 
   void _checkContentId(int id, String argument) {
@@ -1028,13 +1049,18 @@ class CanteenService {
     return _readResponseData(response.data, httpStatus: response.statusCode);
   }
 
-  Object? _readResponseData(Object? json, {int? httpStatus}) {
+  Object? _readResponseData(
+    Object? json, {
+    int? httpStatus,
+    bool acceptCreatedCode = false,
+  }) {
     final body = _readObject(json);
     final code = body['code'];
     if (code is! int) {
       throw const FormatException('食堂接口缺少有效的业务状态码');
     }
-    if (code != 200) {
+    // 创建接口有的会把 HTTP 201 同步写到响应体的业务码中。
+    if (code != 200 && !(acceptCreatedCode && code == 201)) {
       final message = body['msg'];
       throw CanteenApiException(
         code,
