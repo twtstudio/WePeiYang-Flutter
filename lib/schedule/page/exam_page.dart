@@ -133,7 +133,7 @@ class _ExamPageState extends State<ExamPage> {
       var realNow = DateTime(now.year, now.month, now.day);
       var target = DateTime.parse(exam.date);
       var diff = target.difference(realNow).inDays;
-      remain = (diff == 0) ? 'today' : '${diff}days';
+      remain = (diff == 0) ? 'Today' : '${diff}day${diff==1?'':'s'}';
     }
     var seat = exam.seat;
     if (seat != '地点未安排') seat = '座位' + seat;

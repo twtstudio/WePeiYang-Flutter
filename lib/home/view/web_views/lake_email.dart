@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:pull_to_refresh/pull_to_refresh.dart';
@@ -182,33 +183,40 @@ class LakeMessageItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 15.w, vertical: 8.h),
-      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 15.h),
-      decoration: BoxDecoration(
-        color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-        borderRadius: BorderRadius.circular(12.r),
-        boxShadow: [
-          BoxShadow(
-              color: WpyTheme.of(context)
-                  .get(WpyColorKey.labelTextColor)
-                  .withValues(alpha: 0.4),
-              blurRadius: 8.r,
-              offset: Offset(0, 0))
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(data.title, style: TextUtil.base.bold.sp(25).label(context)),
-          SizedBox(height: 8.h),
-          Text(data.content,
-              style: TextUtil.base.bold.sp(14).label(context).w400),
-          SizedBox(height: 8.h),
-          Text(data.sender,
-              style: TextUtil.base.bold.sp(12).labelWithOp(context).w400),
-        ],
-      ),
+    return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () async {
+          await Clipboard.setData(ClipboardData(text: data.content));
+          if (context.mounted) ToastProvider.success('已复制通知正文');
+        },
+        child: Container(
+            margin: EdgeInsets.symmetric(horizontal: 15.w, vertical: 8.h),
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 15.h),
+            decoration: BoxDecoration(
+              color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
+              borderRadius: BorderRadius.circular(12.r),
+              boxShadow: [
+                BoxShadow(
+                    color: WpyTheme.of(context)
+                        .get(WpyColorKey.labelTextColor)
+                        .withValues(alpha: 0.4),
+                    blurRadius: 8.r,
+                    offset: Offset(0, 0))
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(data.title, style: TextUtil.base.bold.sp(25).label(context)),
+                SizedBox(height: 8.h),
+                Text(data.content,
+                    style: TextUtil.base.bold.sp(14).label(context).w400),
+                SizedBox(height: 8.h),
+                Text(data.sender,
+                    style: TextUtil.base.bold.sp(12).labelWithOp(context).w400),
+              ],
+            ),
+        )
     );
   }
 }
