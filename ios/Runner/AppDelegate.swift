@@ -9,20 +9,15 @@ fileprivate struct KGTInfo {
     static let kGtAppSecret = "kyL4r0PNpG9xnSEUO1omn5"
 }
 
-@UIApplicationMain
+@main
 @objc
-class AppDelegate: FlutterAppDelegate, GeTuiSdkDelegate {
+class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, GeTuiSdkDelegate {
     var flutterChannels: [WChannel] = []
 
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        guard let controller = window?.rootViewController as? FlutterViewController else {
-            return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-        }
-        configureChannels(controller: controller)
-
         // 友盟sdk
         UMCommonLogSwift.setUpUMCommonLogManager()
         // 是否打开日志
@@ -34,41 +29,46 @@ class AppDelegate: FlutterAppDelegate, GeTuiSdkDelegate {
         // [ GTSDK ]: 注册远程通知
         GeTuiSdk.registerRemoteNotification([.alert, .badge, .sound])
 
-        GeneratedPluginRegistrant.register(with: self)
-        
-        if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
-            // 延迟1.5秒执行，等app初始化好
-            let delaySeconds = 1.5
-            DispatchQueue.main.asyncAfter(deadline: .now() + delaySeconds) {
-                self.handleShortcutItem(shortcutItem, controller: controller)
-                }
-            }
-
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
-    override func applicationWillResignActive(_ application: UIApplication) {
-        // 每次退出到桌面的时候刷新下
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+        configureChannels(messenger: engineBridge.applicationRegistrar.messenger())
+    }
+}
+
+class SceneDelegate: FlutterSceneDelegate {
+    override func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+                        options connectionOptions: UIScene.ConnectionOptions) {
+        super.scene(scene, willConnectTo: session, options: connectionOptions)
+        if let shortcut = connectionOptions.shortcutItem {
+            // 冷启动时等待 Dart 注册快捷操作通道。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.handleShortcutItem(shortcut)
+            }
+        }
+    }
+
+    override func sceneWillResignActive(_ scene: UIScene) {
+        super.sceneWillResignActive(scene)
         Channel.reloadWidgetData()
     }
-    
-    override func application(
-        _ application: UIApplication,
-        performActionFor shortcutItem: UIApplicationShortcutItem,
-        completionHandler: @escaping (Bool) -> Void
-    ) {
-        guard let controller = window?.rootViewController as? FlutterViewController else {
-            completionHandler(false)
-            return
-        }
-        handleShortcutItem(shortcutItem, controller: controller)
-        completionHandler(true)
+
+    override func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                              completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(handleShortcutItem(shortcutItem))
     }
-    
-    private func handleShortcutItem(_ shortcutItem: UIApplicationShortcutItem, controller: FlutterViewController) {
+
+    @discardableResult
+    private func handleShortcutItem(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
+        guard let controller = window?.rootViewController as? FlutterViewController else {
+            return false
+        }
         let channelName = "com.twt.service/shortcutItem"
         let channel = FlutterMethodChannel(name: channelName, binaryMessenger: controller.binaryMessenger)
         // 向Flutter发送快捷操作标识
         channel.invokeMethod("onShortcutAction", arguments: shortcutItem.type)
+        return true
     }
 }

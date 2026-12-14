@@ -64,9 +64,9 @@ extension Channel {
 extension AppDelegate {
     
     // channel
-    func configureChannels(controller: FlutterViewController) {
+    func configureChannels(messenger: FlutterBinaryMessenger) {
         for chan in Channel.allCases {
-            let channel = FlutterMethodChannel(name: chan.getSymbol(), binaryMessenger: controller.binaryMessenger)
+            let channel = FlutterMethodChannel(name: chan.getSymbol(), binaryMessenger: messenger)
             channel.setMethodCallHandler(chan.methodHandler())
             flutterChannels.append(WChannel(name: chan.getSymbol(), channel: channel))
         }
