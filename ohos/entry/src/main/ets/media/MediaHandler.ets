@@ -106,7 +106,7 @@ export class MediaHandler implements MethodCallHandler {
           await fileIo.rename(compressed, path);
         } catch (error) {
           await fileIo.unlink(compressed).catch(() => {});
-          throw error;
+          throw error as Error;
         }
       }
       captured = true;

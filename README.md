@@ -47,8 +47,9 @@
 `lib/`、`assets/` 和应用版本。鸿蒙包名沿用 `com.weipeiyang.cn`。
 
 在 Flutter OHOS SDK 环境下，用根目录的 `pubspec.yaml` 解析依赖后运行
-`python scripts/prepare_ohos.py`，再执行 `flutter build hap`。
-脚本在 `.dart_tool/ohos/` 生成公式渲染依赖的兼容副本。运行
+`python scripts/prepare_ohos.py`，再执行 `flutter pub get` 和 `flutter build hap`。
+脚本在 `.dart_tool/ohos/` 生成公式渲染依赖的兼容副本，并将独立的 Material 和
+Cupertino 依赖接到鸿蒙 SDK 自带的组件。运行
 `python scripts/prepare_ohos.py --clear` 可清除脚本生成的依赖覆盖文件。
 
 鸿蒙通过 `@getui/push` 获取个推 CID，并和 Android 一样向 `notification/cid`

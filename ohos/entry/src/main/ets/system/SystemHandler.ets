@@ -5,6 +5,46 @@ import { storageStatistics } from '@kit.CoreFileKit';
 import deviceInfo from '@ohos.deviceInfo';
 import { MethodCall, MethodCallHandler, MethodResult } from '@ohos/flutter_ohos';
 
+interface AppPaths {
+  files: string;
+  cache: string;
+}
+
+interface AppVersion {
+  appName: string;
+  packageName: string;
+  version: string;
+  buildNumber: string;
+}
+
+interface BatteryDiagnostics {
+  batteryPct: number;
+}
+
+interface DisplayDiagnostics {
+  densityDpi: number;
+  density: number;
+  scaledDensity: number;
+  refreshRate: number;
+}
+
+interface StorageDiagnostics {
+  storageTotal: number;
+  storageAvail: number;
+}
+
+interface DeviceDiagnostics {
+  manufacturer: string;
+  brand: string;
+  model: string;
+  display: string;
+  versionRelease: string;
+  sdkInt: number;
+  battery?: BatteryDiagnostics;
+  density?: DisplayDiagnostics;
+  storage?: StorageDiagnostics;
+}
+
 export class SystemHandler implements MethodCallHandler {
   private readonly context: common.UIAbilityContext;
 
@@ -16,7 +56,7 @@ export class SystemHandler implements MethodCallHandler {
     try {
       switch (call.method) {
         case 'getPaths': {
-          const paths: Record<string, string> = { files: this.context.filesDir, cache: this.context.cacheDir };
+          const paths: AppPaths = { files: this.context.filesDir, cache: this.context.cacheDir };
           result.success(paths);
           break;
         }
@@ -30,7 +70,7 @@ export class SystemHandler implements MethodCallHandler {
             result.success(info.versionName);
             break;
           }
-          const version: Record<string, string> = {
+          const version: AppVersion = {
             appName: '微北洋', packageName: info.name, version: info.versionName, buildNumber: String(info.versionCode),
           };
           result.success(version);
@@ -51,8 +91,8 @@ export class SystemHandler implements MethodCallHandler {
     }
   }
 
-  private async getDeviceInfo(): Promise<Record<string, string | number | Record<string, number>>> {
-    const device: Record<string, string | number | Record<string, number>> = {
+  private async getDeviceInfo(): Promise<DeviceDiagnostics> {
+    const device: DeviceDiagnostics = {
       manufacturer: deviceInfo.manufacture,
       brand: deviceInfo.brand,
       model: deviceInfo.productModel,
@@ -61,11 +101,11 @@ export class SystemHandler implements MethodCallHandler {
       sdkInt: deviceInfo.sdkApiVersion,
     };
     if (canIUse('SystemCapability.PowerManager.BatteryManager.Core')) {
-      device['battery'] = { batteryPct: batteryInfo.batterySOC };
+      device.battery = { batteryPct: batteryInfo.batterySOC };
     }
     try {
       const screen = display.getDefaultDisplaySync();
-      device['density'] = {
+      device.density = {
         densityDpi: screen.densityDPI,
         density: screen.densityPixels,
         scaledDensity: screen.scaledDensity,
@@ -75,9 +115,9 @@ export class SystemHandler implements MethodCallHandler {
       // Display details may be unavailable before the window is created.
     }
     try {
-      const [total, free] = await Promise.all([storageStatistics.getTotalSize(), storageStatistics.getFreeSize()]);
+      const sizes = await Promise.all([storageStatistics.getTotalSize(), storageStatistics.getFreeSize()]);
       const gigabyte = 1024 * 1024 * 1024;
-      device['storage'] = { storageTotal: total / gigabyte, storageAvail: free / gigabyte };
+      device.storage = { storageTotal: sizes[0] / gigabyte, storageAvail: sizes[1] / gigabyte };
     } catch (_) {
       // Keep the available diagnostics if the storage query fails.
     }

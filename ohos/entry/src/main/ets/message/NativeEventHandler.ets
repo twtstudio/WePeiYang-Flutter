@@ -2,8 +2,13 @@ import { Want } from '@kit.AbilityKit';
 import { url } from '@kit.ArkTS';
 import { MethodCall, MethodCallHandler, MethodChannel, MethodResult } from '@ohos/flutter_ohos';
 
+interface NativeEvent {
+  event: number;
+  data?: number;
+}
+
 export class NativeEventHandler implements MethodCallHandler {
-  private pending: Record<string, number>[] = [];
+  private pending: NativeEvent[] = [];
   private channel?: MethodChannel;
 
   attach(channel: MethodChannel): void {
@@ -22,7 +27,7 @@ export class NativeEventHandler implements MethodCallHandler {
     if (!uri.startsWith('wpy://') || uri.length > 2048) return;
     const event = this.toEvent(uri);
     if (!event) return;
-    if (!this.pending.some(value => value['event'] === event['event'] && value['data'] === event['data'])) {
+    if (!this.pending.some(value => value.event === event.event && value.data === event.data)) {
       if (this.pending.length === 16) this.pending.shift();
       this.pending.push(event);
     }
@@ -33,7 +38,7 @@ export class NativeEventHandler implements MethodCallHandler {
     this.pending = [];
   }
 
-  private toEvent(uri: string): Record<string, number> | undefined {
+  private toEvent(uri: string): NativeEvent | undefined {
     try {
       const target = url.URL.parseURL(uri);
       const host = target.hostname.toLowerCase();

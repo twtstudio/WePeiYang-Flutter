@@ -135,7 +135,7 @@ export class AudioRecordingHandler implements MethodCallHandler {
       await capturer.start();
     } catch (error) {
       await this.cancel();
-      throw error;
+      throw error as Error;
     }
   }
 

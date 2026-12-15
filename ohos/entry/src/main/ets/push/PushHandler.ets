@@ -52,8 +52,8 @@ export class PushHandler implements MethodCallHandler {
           result.success(null);
           break;
         case 'getIntentUri': {
-          const type = call.argument('type');
-          const question = call.argument('question_id');
+          const type = call.argument('type') as string | null | undefined;
+          const question = call.argument('question_id') as number | null | undefined;
           let uri: string | null = null;
           if (type === 'mailbox') {
             uri = 'wpy://wpy.app/mailbox';

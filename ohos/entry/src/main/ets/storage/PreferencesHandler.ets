@@ -27,7 +27,7 @@ export async function readSecurePreference(name: string): Promise<string | undef
     const records = await asset.query(query);
     return records.length ? decoder.decodeToString(records[0].get(asset.Tag.SECRET) as Uint8Array) : undefined;
   } catch (error) {
-    if ((error as BusinessError).code !== NOT_FOUND) throw error;
+    if ((error as BusinessError).code !== NOT_FOUND) throw error as Error;
     return undefined;
   }
 }
@@ -58,7 +58,7 @@ export class PreferencesHandler implements MethodCallHandler {
       case 'getAll': {
         const prefix = (call.argument('prefix') as string | null) ?? PREFIX;
         const allowList = call.argument('allowList') as string[] | null;
-        const stored = await store.getAll();
+        const stored = await store.getAll() as Record<string, preferences.ValueType>;
         const values: Record<string, preferences.ValueType> = {};
         for (const candidate of Object.keys(stored)) {
           if (candidate.startsWith(prefix) && (!allowList || allowList.includes(candidate))) {
@@ -145,14 +145,14 @@ export class PreferencesHandler implements MethodCallHandler {
     try {
       await asset.update(data, secret);
     } catch (error) {
-      if ((error as BusinessError).code !== NOT_FOUND) throw error;
+      if ((error as BusinessError).code !== NOT_FOUND) throw error as Error;
       const attributes = this.alias(key);
       attributes.set(asset.Tag.SECRET, encoder.encodeInto(value));
       attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
       try {
         await asset.add(attributes);
       } catch (addError) {
-        if ((addError as BusinessError).code !== ALREADY_EXISTS) throw addError;
+        if ((addError as BusinessError).code !== ALREADY_EXISTS) throw addError as Error;
         await asset.update(data, secret);
       }
     }
@@ -163,7 +163,7 @@ export class PreferencesHandler implements MethodCallHandler {
       try {
         await asset.remove(this.alias(key));
       } catch (error) {
-        if ((error as BusinessError).code !== NOT_FOUND) throw error;
+        if ((error as BusinessError).code !== NOT_FOUND) throw error as Error;
       }
     }
     if (await store.has(key)) await store.delete(key);
