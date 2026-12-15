@@ -1,6 +1,6 @@
 source 'https://mirrors.tuna.tsinghua.edu.cn/git/CocoaPods/Specs.git'
 # Uncomment this line to define a global platform for your project
-platform :ios, '14.0'
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -46,6 +46,11 @@ post_install do |installer|
 
     # Start of the permission_handler configuration
     target.build_configurations.each do |config|
+      # Xcode 27 不接受低于 iOS 15 的部署目标，让旧 Pod 继承工程设置。
+      if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_i < 15
+        config.build_settings.delete('IPHONEOS_DEPLOYMENT_TARGET')
+      end
+
       config.build_settings['EXPANDED_CODE_SIGN_IDENTITY'] = ""
       config.build_settings['CODE_SIGNING_REQUIRED'] = "NO"
       config.build_settings['CODE_SIGNING_ALLOWED'] = "NO"
