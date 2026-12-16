@@ -238,6 +238,8 @@ class FeedbackService with AsyncTimer {
           list.add(json);
         }
         onResult(list);
+      } on FileSystemException {
+        onFailure(WpyDioException(error: '无法读取图片，请重新选择'));
       } on DioException catch (e) {
         onFailure(e);
       }
