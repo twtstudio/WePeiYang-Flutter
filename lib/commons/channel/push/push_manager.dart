@@ -72,8 +72,7 @@ class PushManager extends ChangeNotifier {
   }
 
   // 在用户同意隐私协议后，开启个推
-  // TODO: iOS逻辑还可以完善
-  Future<void> initGeTuiSdk() async {
+  Future<void> initGeTuiSdk({ValueChanged<String>? onIosClientId}) async {
     if (Platform.isAndroid) {
       try {
         final result = await _pushChannel.invokeMethod<String>("initGeTuiSdk");
@@ -112,8 +111,13 @@ class PushManager extends ChangeNotifier {
         // TODO
       }
     } else if (Platform.isIOS) {
-      final canPush = await Permission.notification.isGranted;
-      if (!canPush) showRequestNotificationDialog();
+      // 个推注册时由 iOS 处理系统授权，避免叠加应用内的提示框。
+      try {
+        final cid = await _pushChannel.invokeMethod<String>('initGeTuiSdk');
+        if (cid != null && cid.isNotEmpty) onIosClientId?.call(cid);
+      } on PlatformException catch (error) {
+        debugPrint('iOS 推送初始化失败：$error');
+      }
     }
   }
 

@@ -11,8 +11,14 @@ class UmengCommonSdk {
   static Future<void> initCommon() async {
     if (Platform.isAndroid)
       await _channel.invokeMethod('initCommon').catchError(printError);
-    // iOS自动初始化
   }
+
+  // iOS 使用独立的协议版本。普通启动只能查询已有授权。
+  static Future<bool> initIosIfAccepted() async =>
+      await _channel.invokeMethod<bool>('initCommon') ?? false;
+
+  static Future<bool> acceptIosPrivacy() async =>
+      await _channel.invokeMethod<bool>('acceptPrivacy') ?? false;
 
   static void onEvent(String event, Map<String, dynamic> properties) {
     List<dynamic> args = [event, properties];

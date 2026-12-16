@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show SystemNavigator, SystemUiOverlayStyle;
@@ -74,26 +76,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     CommonPreferences.showXiaotianTabNotifier
         .addListener(_handleXiaotianTabVisibilityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      context.read<PushManager>().initGeTuiSdk();
-
       final manager = context.read<PushManager>();
-      final cid = (await manager.getCid()) ?? '';
-      final now = DateTime.now();
-      final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
-          now.subtract(Duration(days: 3));
-      if (cid != CommonPreferences.pushCid.value ||
-          CommonPreferences.userNumber.value !=
-              CommonPreferences.pushUser.value ||
-          now.difference(lastTime).inDays >= 3) {
-        AuthService.updateCid(cid, onResult: (_) {
-          debugPrint('cid $cid 更新成功');
-          CommonPreferences.pushCid.value = cid;
-          CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
-          CommonPreferences.pushTime.value =
-              DateFormat('yyyy-MM-dd').format(now);
-        }, onFailure: (_) {
-          debugPrint('cid $cid 更新失败');
+      if (Platform.isIOS) {
+        // 个推可能在首页加载完成后才注册成功，不能让旧页面绑定新账号。
+        final user = CommonPreferences.userNumber.value;
+        manager.initGeTuiSdk(onIosClientId: (cid) {
+          if (mounted && CommonPreferences.userNumber.value == user) {
+            _updateCid(cid);
+          }
         });
+      } else {
+        manager.initGeTuiSdk();
+        _updateCid((await manager.getCid()) ?? '');
       }
 
       // 检查当前是否有未处理的事件
@@ -119,6 +113,27 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         );
       }
     });
+  }
+
+  void _updateCid(String cid) {
+    final user = CommonPreferences.userNumber.value;
+    final now = DateTime.now();
+    final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
+        now.subtract(Duration(days: 3));
+    if (cid != CommonPreferences.pushCid.value ||
+        user != CommonPreferences.pushUser.value ||
+        now.difference(lastTime).inDays >= 3) {
+      AuthService.updateCid(cid, onResult: (_) {
+        if (Platform.isIOS && CommonPreferences.userNumber.value != user) return;
+        debugPrint('cid $cid 更新成功');
+        CommonPreferences.pushCid.value = cid;
+        CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
+        CommonPreferences.pushTime.value =
+            DateFormat('yyyy-MM-dd').format(now);
+      }, onFailure: (_) {
+        debugPrint('cid $cid 更新失败');
+      });
+    }
   }
 
   List<_HomeTabItem> _buildTabs() {

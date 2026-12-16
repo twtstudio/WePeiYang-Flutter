@@ -26,9 +26,11 @@ import 'auth/network/auth_service.dart';
 import 'auth/network/message_service.dart';
 import 'auth/network/splash_service.dart';
 import 'auth/view/message/message_router.dart';
+import 'auth/view/privacy/privacy_dialog.dart';
 import 'commons/channel/local_setting/local_setting.dart';
 import 'commons/channel/push/push_manager.dart';
 import 'commons/channel/remote_config/remote_config_manager.dart';
+import 'commons/channel/statistics/umeng_statistics.dart';
 import 'commons/environment/config.dart';
 import 'commons/local/animation_provider.dart';
 import 'commons/network/wpy_dio.dart';
@@ -166,6 +168,7 @@ void main() async {
 
 String _shortcutActionType = "";
 String _shortcutResumeActionType = "";
+bool _iosPrivacyConfirmed = false;
 
 String? _routeForShortcutAction(String actionType) {
   return switch (actionType) {
@@ -321,7 +324,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (Platform.isIOS) {
+      if (Platform.isIOS && _iosPrivacyConfirmed) {
         final shortcutRoute =
             _routeForShortcutAction(_shortcutResumeActionType);
         if (shortcutRoute != null) {
@@ -617,7 +620,48 @@ class _SplashScreenState extends State<SplashScreen> {
     return true;
   }
 
+  Future<void> _confirmIosPrivacy() async {
+    while (mounted) {
+      var message = '你尚未同意隐私政策，推送和统计服务未开启。';
+      try {
+        if (await UmengCommonSdk.initIosIfAccepted()) return;
+        final policy = await rootBundle.loadString('privacy/privacy_content.md');
+        if (!mounted) return;
+        final accepted = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => PrivacyDialog(policy, confirmStartup: true),
+        );
+        if (accepted == true && await UmengCommonSdk.acceptIosPrivacy()) return;
+      } on Exception catch (error, stack) {
+        Log.e(error, stack, 'iOS privacy');
+        message = '无法确认隐私授权，请重试。';
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('重新阅读'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _appInitProcess() async {
+    if (Platform.isIOS) {
+      await _confirmIosPrivacy();
+      if (!mounted) return;
+      _iosPrivacyConfirmed = true;
+      // 避免登录页再次展示历史弹窗。此字段不作为 iOS 授权依据。
+      CommonPreferences.firstPrivacy.value = false;
+    }
     // 检查更新
     context.read<UpdateManager>().checkUpdate();
 
