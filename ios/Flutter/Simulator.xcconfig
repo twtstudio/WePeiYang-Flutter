@@ -1,0 +1,6 @@
+// Flutter 3.44 and Xcode 27 can verify one simulator architecture at a time.
+// Xcode can report an Apple silicon build host as arm64e during scheme actions.
+WPY_SIMULATOR_ARCH_arm64e = arm64
+WPY_SIMULATOR_ARCH_arm64 = arm64
+WPY_SIMULATOR_ARCH_x86_64 = x86_64
+ARCHS[sdk=iphonesimulator*] = $(WPY_SIMULATOR_ARCH_$(NATIVE_ARCH_ACTUAL))

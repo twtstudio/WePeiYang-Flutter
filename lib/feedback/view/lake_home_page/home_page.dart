@@ -14,6 +14,7 @@ import 'package:we_pei_yang_flutter/commons/token/lake_token_manager.dart';
 import 'package:we_pei_yang_flutter/commons/util/text_util.dart';
 import 'package:we_pei_yang_flutter/commons/util/toast_provider.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/colored_icon.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/ios_window_viewport.dart';
 import 'package:we_pei_yang_flutter/feedback/feedback_router.dart';
 import 'package:we_pei_yang_flutter/feedback/model/feedback_notifier.dart';
 import 'package:we_pei_yang_flutter/feedback/network/feedback_service.dart';
@@ -55,8 +56,11 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
 
   /// 被底部导航栏遮住的高度：手机布局有悬浮的底部导航栏；
   /// 宽屏使用侧边导航栏，底部没有遮挡
+  Rect? get _glassBar => IosWindowControls.maybeOf(context)?.tabBarBounds(
+      MediaQuery.of(context), CommonPreferences.showXiaotianTab.value ? 4 : 3);
+
   double get _bottomBarInset =>
-      Platform.isWindows || context.windowClass != WindowClass.compact
+      _glassBar != null || Platform.isWindows || context.windowClass != WindowClass.compact
           ? 0
           : 52.h;
   /// 42.h
@@ -458,6 +462,16 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final window = MediaQuery.of(context);
+    final content = IosWindowControls.contentOf(context, window);
+    final bar = _glassBar;
+    final theme = WpyTheme.of(context);
+    final surface = theme.get(WpyColorKey.primaryBackgroundColor);
+    final header = bar == null ? surface : Color.alphaBlend(
+        theme.get(WpyColorKey.primaryActionColor).withValues(alpha: .07), surface);
+    final action = bar == null ? null : Rect.fromLTWH(bar.center.dx - 24, bar.top - 60, 48, 48);
+    final useSideAction = action != null && action.top >= window.padding.top + 8 &&
+        !window.displayFeatures.any((f) => f.bounds.inflate(8).overlaps(action));
     // 使用stack 为了让上面的搜索框可以根据下滑来决定是否展开
     // 这样看起来比较Q弹
     return Scaffold(
@@ -470,10 +484,10 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
             future: _tabListFuture,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return _buildReloadPage();
+                return IosWindowContent(child: _buildReloadPage());
               }
               if (snapshot.connectionState != ConnectionState.done) {
-                return _buildLoadingPage();
+                return IosWindowContent(child: _buildLoadingPage());
               }
               // 第一次打开页面，且加载成功, 初始化tabController
               if (tabController == null) {
@@ -490,7 +504,7 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
                                 searchBarHeight,
                             searchBarHeight + tabBarHeight),
                         bottom: _bottomBarInset),
-                    child: _buildForumView(LakeUtil.tabList),
+                    child: IosWindowContent(child: _buildForumView(LakeUtil.tabList)),
                   ),
 
                   // TabBar & SearchBar，根据是否展开搜索框决定顶部Padding
@@ -545,17 +559,15 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
                             }()
                                 .toDouble(),
                           ),
-                          color: WpyTheme.of(context)
-                              .get(WpyColorKey.primaryBackgroundColor),
+                          color: header,
                           duration: Duration(milliseconds: 500),
                           curve: Curves.easeOutCirc,
-                          child: child);
+                          child: IosWindowContent(child: child!));
                     },
                   ),
                   // 用来遮挡隐藏上去的搜索框
                   Container(
-                      color: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryBackgroundColor),
+                      color: header,
                       height:
                           MediaQuery.of(context).padding.top < searchBarHeight
                               ? searchBarHeight
@@ -581,7 +593,7 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
                         top: calculatedTop,
                         left: 0,
                         right: 0,
-                        child: FbTagsWrap(
+                        child: IosWindowContent(child: FbTagsWrap(
                           key: _fbKey,
                           maxHeight: MediaQuery.of(context).size.height -
                               calculatedTop -
@@ -591,27 +603,31 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
                             setState(() {
                               _schoolAffairsExpanded=value;
                             });
-                          }),
+                          })),
                       );
                     },
                   ),
 
                   // 发帖按钮 addPost
                   Positioned(
-                    bottom: ScreenUtil().bottomBarHeight +
-                        _bottomBarInset +
-                        38.h,
-                    right: 20.w,
+                    top: useSideAction ? action.top : null,
+                    left: useSideAction ? action.left : null,
+                    bottom: useSideAction ? null : (IosWindowControls.isDuoOf(context)
+                        ? window.padding.bottom + _bottomBarInset + 20.h
+                        : ScreenUtil().bottomBarHeight + _bottomBarInset + 38.h),
+                    right: useSideAction ? null : window.size.width - content.right + 20.w,
                     child: Hero(
                       tag: "addNewPost",
                       child: InkWell(
                           splashColor: Colors.transparent,
                           highlightColor: Colors.transparent,
-                          child: ColoredIcon(
-                            'assets/images/add_post.png',
-                            width: 72.r,
-                            color: WpyTheme.of(context).primary,
-                          ),
+                          child: useSideAction
+                              ? Tooltip(message: '发布帖子', child: CircleAvatar(
+                                  radius: 24, backgroundColor: theme.get(WpyColorKey.primaryActionColor),
+                                  child: Icon(Icons.add_rounded, size: 28,
+                                      color: theme.get(WpyColorKey.brightTextColor))))
+                              : ColoredIcon('assets/images/add_post.png', width: 72.r,
+                                  color: theme.primary),
                           onTap: () {
                             initializeRefresh = true;
                             // TODO: 简化这里， 这里太丑陋了
@@ -627,7 +643,7 @@ class FeedbackHomePageState extends State<FeedbackHomePage>
                   ),
 
                   // 似乎是活动悬浮球
-                  BannerWidget(),
+                  Positioned.fill(child: IosWindowContent(child: Stack(children: [BannerWidget()]))),
                 ],
               );
             }),

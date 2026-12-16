@@ -93,6 +93,22 @@ void main() {
       expect(spec.leftPane, const Rect.fromLTWH(0, 0, 490, 800));
       expect(spec.rightPane, const Rect.fromLTWH(510, 0, 490, 800));
     });
+
+    test('a narrow split fits both panes on either side of the hinge', () {
+      const size = Size(780, 844);
+      const bounds = Rect.fromLTRB(366, 0, 386, 844);
+      const hinge = DisplayFeature(
+        bounds: bounds,
+        type: DisplayFeatureType.hinge,
+        state: DisplayFeatureState.postureHalfOpened,
+      );
+      final spec = ViewportSpec.resolve(size, [hinge]);
+      expect(spec.leftPane!.right, bounds.left);
+      expect(spec.rightPane!.left, bounds.right);
+      expect(spec.leftPane!.width / spec.scale, closeTo(390, 1e-6));
+      expect(spec.rightPane!.width / spec.scale, greaterThan(390));
+      expect(ViewportSpec.resolve(size, [hinge], false).isSplit, isFalse);
+    });
   });
 
   testWidgets('resizing rebuilds .w widgets and keeps state', (tester) async {
@@ -132,6 +148,7 @@ void main() {
               return Column(children: [
                 Text('page ${s.name}'),
                 Text('size ${size.width.round()}x${size.height.round()}'),
+                TextField(key: ValueKey('draft ${s.name}')),
                 ElevatedButton(
                   onPressed: () => Navigator.pushNamed(context, '${s.name}+'),
                   child: Text('open from ${s.name}'),
@@ -282,6 +299,43 @@ void main() {
           greaterThanOrEqualTo(right.left));
       navKey.currentState!.popUntil((r) => r.isFirst);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('home and detail drafts survive unfolding and folding',
+        (tester) async {
+      addTearDown(tester.view.reset);
+      const cover = Size(466, 678);
+      const inner = Size(951, 669);
+      final home = find.byKey(const ValueKey('draft home'));
+      final detail = find.byKey(const ValueKey('draft home+'));
+      EditableTextState editor(Finder field) => tester.state<EditableTextState>(
+          find.descendant(of: field, matching: find.byType(EditableText)));
+
+      await pumpApp(tester, cover);
+      final homeEditor = editor(home);
+      await tester.enterText(home, '首页搜索');
+      await tester.tap(find.text('open from home'));
+      await tester.pumpAndSettle();
+      final detailEditor = editor(detail);
+      await tester.enterText(detail, '未提交的回复');
+
+      tester.view.physicalSize = inner;
+      await tester.pumpAndSettle();
+      expect(editor(home), same(homeEditor));
+      expect(editor(home).widget.controller.text, '首页搜索');
+      expect(editor(detail), same(detailEditor));
+      expect(editor(detail).widget.controller.text, '未提交的回复');
+
+      tester.view.physicalSize = cover;
+      await tester.pumpAndSettle();
+      expect(home, findsNothing);
+      expect(editor(detail), same(detailEditor));
+      expect(editor(detail).widget.controller.text, '未提交的回复');
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(editor(home), same(homeEditor));
+      expect(editor(home).widget.controller.text, '首页搜索');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('wide with parallel view disabled: always full screen',

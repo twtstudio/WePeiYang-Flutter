@@ -1,25 +1,16 @@
 import Flutter
 import UIKit
-import Darwin
 
 extension Channel {
-    func deviceInfoHandler() -> FlutterMethodCallHandler {
+    func deviceInfoHandler(currentScreen: @escaping () -> UIScreen?) -> FlutterMethodCallHandler {
         return { call, result in
             switch call.method {
             case "getDeviceInfo":
                 let device = UIDevice.current
-                let screen = UIScreen.main
+                let screen = currentScreen()
 
                 let physicalMemory = ProcessInfo.processInfo.physicalMemory
                 let ramGB = Double(physicalMemory) / 1_073_741_824.0
-
-                var sysinfo = utsname()
-                uname(&sysinfo)
-                let modelIdentifier = withUnsafePointer(to: &sysinfo.machine) {
-                    $0.withMemoryRebound(to: CChar.self, capacity: Int(_SYS_NAMELEN)) {
-                        String(cString: $0)
-                    }
-                }
 
                 device.isBatteryMonitoringEnabled = true
 
@@ -42,7 +33,7 @@ extension Channel {
                     "serial": "",
                     "deviceName": device.name,
                     "idiom": device.userInterfaceIdiom == .phone ? "iPhone" : "iPad",
-                    "modelIdentifier": modelIdentifier,
+                    "modelIdentifier": WPYDeviceModelIdentifier(),
                     "ram": [
                         "totalRam": String(format: "%.1f", ramGB),
                         "availRam": "",
@@ -57,8 +48,8 @@ extension Channel {
                     ],
                     "density": [
                         "densityDpi": 0,
-                        "density": screen.nativeScale,
-                        "scaledDensity": screen.scale,
+                        "density": screen?.nativeScale ?? 1,
+                        "scaledDensity": screen?.scale ?? 1,
                         "refreshRate": 0,
                     ],
                 ])

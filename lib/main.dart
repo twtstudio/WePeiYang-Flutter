@@ -15,6 +15,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/token/lake_token_manager.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/ios_window_viewport.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/colored_icon.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/wpy_pic.dart';
@@ -41,7 +42,6 @@ import 'commons/util/router_manager.dart';
 import 'commons/util/storage_util.dart';
 import 'commons/util/text_util.dart';
 import 'commons/util/toast_provider.dart';
-import 'commons/widgets/wpy_pic.dart';
 import 'feedback/model/feedback_providers.dart';
 import 'feedback/network/post.dart';
 import 'gpa/model/gpa_notifier.dart';
@@ -405,12 +405,15 @@ class WePeiYangAppState extends State<WePeiYangApp>
                 themeData: globalTheme.value,
                 // 手机竖屏保持原 390x844 设计稿；平板/折叠屏/桌面按 Material 3 大屏规范等比缩放，
                 // 宽屏时开启平行视界（左栏首页、右栏二级页面），见 AdaptiveViewport / PaneRoute
-                child: AdaptiveViewport(
+                child: IosWindowViewport(
+                  backgroundColor:
+                      globalTheme.value.data.get(WpyColorKey.primaryBackgroundColor),
+                  child: AdaptiveViewport(
                     allowSplit: CommonPreferences.parallelViewNotifier.value,
                     forceAllowRotation:
                         CommonPreferences.allowRotationNotifier.value,
                     child: Builder(builder: (context) {
-                      const child = SplashScreen();
+                      const child = IosWindowContent(child: SplashScreen());
                       return RefreshConfiguration(
                         // https://docs.fluttercn.cn/release/breaking-changes/spring-description-underdamped
                         // Flutter 3.32 修复了欠阻尼弹簧公式(issue#163858/PR#165017)，
@@ -477,6 +480,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
                         ),
                       );
                     })),
+                ),
               );
             });
       }),

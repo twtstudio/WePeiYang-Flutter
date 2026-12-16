@@ -14,7 +14,7 @@ import 'package:we_pei_yang_flutter/schedule/model/edit_provider.dart';
 import '../../commons/themes/wpy_theme.dart';
 import '../../commons/widgets/w_button.dart';
 
-final _ITEM_HEIGHT = 48.h;
+double get _itemHeight => 48.h;
 
 class TimeFrameWidget extends StatelessWidget {
   final int index;
@@ -27,6 +27,51 @@ class TimeFrameWidget extends StatelessWidget {
       : super(key: key);
 
   static const _weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+  void _showPicker(BuildContext context, Widget picker, double height) {
+    final provider = context.read<EditProvider>();
+    final anchor = context.findRenderObject() as RenderBox;
+    final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+    final overlayBox = overlay.context.findRenderObject() as RenderBox;
+    final media = MediaQuery.of(overlay.context);
+    final anchorPoint = anchor.localToGlobal(
+      anchor.size.center(Offset.zero),
+      ancestor: overlayBox,
+    );
+    final availableHeight = overlayBox.size.height - media.padding.vertical -
+        media.viewInsets.vertical;
+    var top = anchor.localToGlobal(Offset.zero, ancestor: overlayBox).dy -
+        media.padding.top - media.viewInsets.top + 10.w;
+    final overflow = top + height - availableHeight;
+    if (overflow > 0 && parentController.hasClients) {
+      final position = parentController.position;
+      final shift = min(overflow, position.maxScrollExtent - position.pixels);
+      if (shift > 0) {
+        top -= shift;
+        parentController.jumpTo(position.pixels + shift);
+      }
+    }
+    final freeHeight = availableHeight - height;
+    final relativeTop = freeHeight > 0
+        ? (top / freeHeight).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    FocusScope.of(context).unfocus();
+    showDialog<void>(
+      context: context,
+      anchorPoint: anchorPoint,
+      barrierColor: WpyTheme.of(context)
+          .get(WpyColorKey.primaryBackgroundColor)
+          .withValues(alpha: 0.1),
+      builder: (context) => Padding(
+        padding: MediaQuery.viewInsetsOf(context),
+        // DialogRoute 已避开安全区；按剩余空间的比例定位，旋转、折叠后仍完整可见。
+        child: Align(
+          alignment: Alignment(0, relativeTop * 2 - 1),
+          child: SingleChildScrollView(child: picker),
+        ),
+      ),
+    ).then((_) => provider.notify());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,38 +137,14 @@ class TimeFrameWidget extends StatelessWidget {
                 child: Builder(builder: (context) {
                   return WButton(
                     onPressed: () {
-                      // 先找到点击位置的y坐标（记为top）
-                      var renderBox = context.findRenderObject() as RenderBox;
-                      var top = renderBox.localToGlobal(Offset.zero).dy;
-                      // 弹出的选择框高度为220，如果超出屏幕高度，则让外部ListView向上jump
-                      if (top + 220 > MediaQuery.sizeOf(context).height) {
-                        // 计算jump的目标位置
-                        var jumpPos = min(parentController.offset + 220,
-                            parentController.position.maxScrollExtent);
-                        // 计算jump了多少距离
-                        var jumpDis = jumpPos - parentController.offset;
-                        top -= jumpDis;
-                        // 额外减去5作为距离屏幕底部的padding
-                        top -= 5;
-                        parentController.jumpTo(jumpPos);
-                      }
-                      FocusScope.of(context).requestFocus(FocusNode());
                       pvd.initWeekList(index);
-                      showDialog(
-                        context: context,
-                        barrierDismissible: true,
-                        barrierColor: WpyTheme.of(context)
-                            .get(WpyColorKey.primaryBackgroundColor)
-                            .withValues(alpha: 0.1),
-                        builder: (_) => WeekPicker(
-                            index,
-                            top,
-                            pvd.arrangeList[index].weekday,
-                            pvd.arrangeList[index].weekList),
-                      ).then((_) => pvd.notify());
+                      final arrange = pvd.arrangeList[index];
+                      _showPicker(context,
+                          WeekPicker(index, arrange.weekday, arrange.weekList),
+                          220.h);
                     },
                     child: Container(
-                      height: _ITEM_HEIGHT,
+                      height: _itemHeight,
                       alignment: Alignment.centerRight,
                       decoration: const BoxDecoration(),
                       padding: EdgeInsets.only(right: 8.w),
@@ -145,29 +166,13 @@ class TimeFrameWidget extends StatelessWidget {
                 child: Builder(builder: (context) {
                   return WButton(
                     onPressed: () {
-                      var renderBox = context.findRenderObject() as RenderBox;
-                      var top = renderBox.localToGlobal(Offset.zero).dy;
-                      if (top + 150 > MediaQuery.sizeOf(context).height) {
-                        var jumpPos = min(parentController.offset + 150,
-                            parentController.position.maxScrollExtent);
-                        var jumpDis = jumpPos - parentController.offset;
-                        top -= jumpDis;
-                        parentController.jumpTo(jumpPos);
-                      }
-                      FocusScope.of(context).requestFocus(FocusNode());
                       pvd.initUnitList(index);
-                      showDialog(
-                        context: context,
-                        barrierDismissible: true,
-                        barrierColor: WpyTheme.of(context)
-                            .get(WpyColorKey.primaryBackgroundColor)
-                            .withValues(alpha: 0.1),
-                        builder: (_) => UnitPicker(
-                            index, top, pvd.arrangeList[index].unitList),
-                      ).then((_) => pvd.notify());
+                      _showPicker(context,
+                          UnitPicker(index, pvd.arrangeList[index].unitList),
+                          150.h);
                     },
                     child: Container(
-                      height: _ITEM_HEIGHT,
+                      height: _itemHeight,
                       alignment: Alignment.centerRight,
                       decoration: const BoxDecoration(),
                       padding: EdgeInsets.only(right: 8.w),
@@ -241,7 +246,7 @@ class InputWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: _ITEM_HEIGHT,
+      height: _itemHeight,
       child: Row(
         children: [
           if (title != null)
@@ -334,10 +339,9 @@ class CardWidget extends StatelessWidget {
 
 class UnitPicker extends Dialog {
   final int _index;
-  final double _top;
   final List<FixedExtentScrollController> _controllers;
 
-  UnitPicker(this._index, this._top, List<int> unitInit)
+  UnitPicker(this._index, List<int> unitInit)
       : _controllers = List.generate(2,
             (i) => FixedExtentScrollController(initialItem: unitInit[i] - 1));
 
@@ -388,23 +392,19 @@ class UnitPicker extends Dialog {
       children.add(Text(_text[section], style: _textStyle.sp(15)));
     }
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: Container(
-        width: 257.4.w,
-        height: 150.h,
-        margin: EdgeInsets.only(top: _top + 10.w),
-        child: Material(
-          color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-          borderRadius: BorderRadius.circular(15.r),
-          elevation: 5,
-          child: Center(
-            child: Container(
-              width: 195.w,
-              padding: EdgeInsets.all(5.r),
-              margin: EdgeInsets.only(right: 19.5.w),
-              child: Row(children: children),
-            ),
+    return SizedBox(
+      width: 257.4.w,
+      height: 150.h,
+      child: Material(
+        color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
+        borderRadius: BorderRadius.circular(15.r),
+        elevation: 5,
+        child: Center(
+          child: Container(
+            width: 195.w,
+            padding: EdgeInsets.all(5.r),
+            margin: EdgeInsets.only(right: 19.5.w),
+            child: Row(children: children),
           ),
         ),
       ),
@@ -414,12 +414,11 @@ class UnitPicker extends Dialog {
 
 class WeekPicker extends Dialog {
   final int _index;
-  final double _top;
   final ValueNotifier<String> _selectedWeekType;
   final FixedExtentScrollController _weekdayController;
   final List<FixedExtentScrollController> _controllers;
 
-  WeekPicker(this._index, this._top, int _weekdayInit, List<int> weekInit)
+  WeekPicker(this._index, int _weekdayInit, List<int> weekInit)
       : _selectedWeekType = ValueNotifier(_weekTypeInit(weekInit)),
         _weekdayController =
             FixedExtentScrollController(initialItem: _weekdayInit - 1),
@@ -538,63 +537,59 @@ class WeekPicker extends Dialog {
       children.add(Text(_text[section], style: _textStyle.sp(15)));
     }
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: Container(
-        width: 312.w,
-        height: 220.h,
-        margin: EdgeInsets.only(top: _top + 10.w),
-        child: Material(
-          color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-          borderRadius: BorderRadius.circular(15.r),
-          elevation: 5,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              Container(
-                height: 150.h,
-                width: 253.5.w,
-                padding: EdgeInsets.all(10.r),
-                margin: EdgeInsets.only(right: 19.5.w),
-                child: Row(children: children),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ...List.generate(3, (index) {
-                    return ValueListenableBuilder(
-                      valueListenable: _selectedWeekType,
-                      builder: (context, String type, _) => ElevatedButton(
-                        onPressed: () {
-                          _selectedWeekType.value = _weekTypes[index];
-                          _save(context);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          elevation: 0,
-                          backgroundColor: index == _weekTypes.indexOf(type)
-                              ? WpyTheme.of(context)
-                                  .get(WpyColorKey.primaryActionColor)
-                              : WpyTheme.of(context)
-                                  .get(WpyColorKey.secondaryBackgroundColor),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10.r),
-                          ),
+    return SizedBox(
+      width: 312.w,
+      height: 220.h,
+      child: Material(
+        color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
+        borderRadius: BorderRadius.circular(15.r),
+        elevation: 5,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            Container(
+              height: 150.h,
+              width: 253.5.w,
+              padding: EdgeInsets.all(10.r),
+              margin: EdgeInsets.only(right: 19.5.w),
+              child: Row(children: children),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                ...List.generate(3, (index) {
+                  return ValueListenableBuilder(
+                    valueListenable: _selectedWeekType,
+                    builder: (context, String type, _) => ElevatedButton(
+                      onPressed: () {
+                        _selectedWeekType.value = _weekTypes[index];
+                        _save(context);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: index == _weekTypes.indexOf(type)
+                            ? WpyTheme.of(context)
+                                .get(WpyColorKey.primaryActionColor)
+                            : WpyTheme.of(context)
+                                .get(WpyColorKey.secondaryBackgroundColor),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10.r),
                         ),
-                        child: Text(_weekTypes[index],
-                            style: TextUtil.base.PingFangSC.regular
-                                .sp(12)
-                                .customColor(index == _weekTypes.indexOf(type)
-                                    ? WpyTheme.of(context)
-                                        .get(WpyColorKey.primaryBackgroundColor)
-                                    : WpyTheme.of(context)
-                                        .get(WpyColorKey.infoTextColor))),
                       ),
-                    );
-                  })
-                ],
-              ),
-            ],
-          ),
+                      child: Text(_weekTypes[index],
+                          style: TextUtil.base.PingFangSC.regular
+                              .sp(12)
+                              .customColor(index == _weekTypes.indexOf(type)
+                                  ? WpyTheme.of(context)
+                                      .get(WpyColorKey.primaryBackgroundColor)
+                                  : WpyTheme.of(context)
+                                      .get(WpyColorKey.infoTextColor))),
+                    ),
+                  );
+                })
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -1,6 +1,6 @@
 source 'https://mirrors.tuna.tsinghua.edu.cn/git/CocoaPods/Specs.git'
 # Uncomment this line to define a global platform for your project
-platform :ios, '14.0'
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -33,25 +33,41 @@ target 'Runner' do
   use_modular_headers!
   
   pod 'UMCCommonLog', '2.0.0'
-  pod 'UMCommon', '7.2.5'
-  pod 'UMDevice', '1.1.0'
-  pod 'GTSDK', '2.6.2.0'
+  pod 'UMCommon', '7.7.0'
+  pod 'UMDevice', '3.6.0'
+  pod 'GTSDK', '3.1.2.0'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
 
 post_install do |installer|
+  # The optional UMCommonLog binary ships a device-only arm64 slice.
+  # Keep it linked on devices while using the core analytics SDK on both platforms.
+  installer.aggregate_targets.each do |target|
+    target.xcconfigs.each do |name, xcconfig|
+      flags = xcconfig.other_linker_flags
+      next unless flags[:frameworks].delete?('UMCommonLog')
+
+      flags[:simple] << '$(WPY_UMCOMMONLOG_LDFLAGS)'
+      xcconfig.attributes['WPY_UMCOMMONLOG_LDFLAGS[sdk=iphoneos*]'] = '-framework "UMCommonLog"'
+      xcconfig.save_as(target.xcconfig_path(name))
+    end
+  end
+
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
 
     # Start of the permission_handler configuration
     target.build_configurations.each do |config|
+      # Xcode 27 rejects older deployment targets declared by some pods.
+      deployment_target = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if deployment_target && Gem::Version.new(deployment_target) < Gem::Version.new('15.0')
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
+
       config.build_settings['EXPANDED_CODE_SIGN_IDENTITY'] = ""
       config.build_settings['CODE_SIGNING_REQUIRED'] = "NO"
       config.build_settings['CODE_SIGNING_ALLOWED'] = "NO"
-
-      # Exclude arm64 for simulator to fix GTSDK linker issue
-      config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
 
       # You can enable the permissions needed here
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [

@@ -8,7 +8,7 @@ import Flutter
 import UserNotifications
 
 extension Channel {
-    func localSettingHandler() -> FlutterMethodCallHandler {
+    func localSettingHandler(currentScreen: @escaping () -> UIScreen?) -> FlutterMethodCallHandler {
         return { call, result in
             var dict: [String: Any] = [:]
             if let callDict = call.arguments {
@@ -16,11 +16,12 @@ extension Channel {
             }
             switch call.method {
             case "changeWindowBrightness":
-                var brightness = dict["brightness"] as! Double
+                var brightness = dict["brightness"] as? Double ?? 0.3
                 if !(brightness >= 0 && brightness <= 1) {
                     brightness = 0.3
                 }
-                UIScreen.main.brightness = brightness
+                currentScreen()?.brightness = brightness
+                result(nil)
             case "bundleVersion":
                 let localVersion:String = Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String
                 result(localVersion)

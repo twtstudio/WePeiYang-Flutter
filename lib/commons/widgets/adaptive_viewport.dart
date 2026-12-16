@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import 'ios_window_viewport.dart';
+import 'viewport_media_query.dart';
+
 /// 全局自适应视口。
 ///
 /// 所有页面都是按 390x844 的竖屏手机设计稿、用 `.w/.h/.sp` 写的。原来在平板、折叠屏内屏、
@@ -94,7 +97,6 @@ class ViewportSpec {
     if (allowSplit && w / s >= splitDesignWidth) {
       // 两栏都至少 390 设计稿宽度
       s = math.min(s, w / (minPaneDesignWidth * 2));
-      final minPane = minPaneDesignWidth * s;
       var leftWidth = ((w / s) * 0.42)
               .clamp(minPaneDesignWidth, maxLeftDesignWidth)
               .toDouble() *
@@ -103,13 +105,16 @@ class ViewportSpec {
       // 折叠屏铰链/折痕：沿折痕分栏，避免内容落在折痕上
       for (final f in displayFeatures) {
         final b = f.bounds;
-        final vertical = b.height >= h * 0.9 && b.width < w * 0.1;
+        final vertical = b.top <= h * 0.1 &&
+            b.bottom >= h * 0.9 &&
+            b.width < w * 0.1;
         final centered = b.center.dx > w * 0.3 && b.center.dx < w * 0.7;
         final isFold = f.type == DisplayFeatureType.fold ||
             f.type == DisplayFeatureType.hinge;
-        if (isFold && vertical && centered &&
-            b.left >= minPane &&
-            w - b.right >= minPane) {
+        if (isFold && vertical && centered) {
+          // 按较窄一侧的实际可用宽度缩放，避免非零宽的铰链侵入任一栏。
+          final availablePaneWidth = math.min(b.left, w - b.right);
+          s = math.min(s, availablePaneWidth / minPaneDesignWidth);
           leftWidth = b.left;
           rightStart = b.right;
           break;
@@ -128,20 +133,8 @@ class ViewportSpec {
   }
 
   /// 某一栏内使用的 MediaQuery：尺寸替换为栏的尺寸，另一侧的安全区由另一栏处理
-  static MediaQueryData paneData(MediaQueryData data, Rect pane) {
-    final w = data.size.width;
-    EdgeInsets trim(EdgeInsets e) => e.copyWith(
-          left: pane.left > 0 ? 0.0 : e.left,
-          right: pane.right < w ? 0.0 : e.right,
-        );
-    return data.copyWith(
-      size: pane.size,
-      padding: trim(data.padding),
-      viewPadding: trim(data.viewPadding),
-      // 铰链等显示特征只对整窗口有意义
-      displayFeatures: const [],
-    );
-  }
+  static MediaQueryData paneData(MediaQueryData data, Rect pane) =>
+      mediaQueryForViewport(data, pane);
 
   @override
   bool operator ==(Object other) =>
@@ -182,7 +175,7 @@ class AdaptiveViewport extends StatefulWidget {
   static final ValueNotifier<ViewportSpec> spec = ValueNotifier(
       ViewportSpec.resolve(Size.zero));
 
-  /// 最近一次按下的指针位置（全局坐标），用于判断操作来自左栏还是右栏
+  /// 最近一次按下的指针位置（视口内坐标），用于判断操作来自左栏还是右栏
   static Offset? lastPointerDown;
 
   static ViewportSpec of(BuildContext context) =>
@@ -197,13 +190,14 @@ class _AdaptiveViewportState extends State<AdaptiveViewport> {
   ViewportSpec? _spec;
   bool? _portraitOnly;
 
-  /// 手机尺寸的屏幕（最短边 < 600dp）保持竖屏；平板、折叠屏展开后允许旋转。
-  /// 按物理屏幕而不是窗口判断，分屏/小窗不会改变结果；折叠屏开合时自动切换。
-  /// 启动时由原生 MainActivity 按同样的规则先设置一次，这里负责之后的变化。
+  /// iPhone Duo 跟随系统旋转；普通手机默认竖屏，用户可在设置中开启旋转。
   void _updateOrientationLock() {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
     final display = View.of(context).display;
-    final portraitOnly = !widget.forceAllowRotation &&
+    final followsSystem =
+        IosWindowControls.maybeOf(context)?.followSystemRotation ?? false;
+    final portraitOnly = !followsSystem &&
+        !widget.forceAllowRotation &&
         display.size.shortestSide / display.devicePixelRatio < 600;
     if (_portraitOnly == portraitOnly) return;
     _portraitOnly = portraitOnly;
@@ -218,9 +212,15 @@ class _AdaptiveViewportState extends State<AdaptiveViewport> {
 
   @override
   Widget build(BuildContext context) {
-    final data = MediaQuery.of(context);
-    final spec = ViewportSpec.resolve(
-        data.size, data.displayFeatures, widget.allowSplit);
+    final window = MediaQuery.of(context);
+    final content = IosWindowControls.contentOf(context, window);
+    final data = mediaQueryForViewport(window, content);
+    // A short landscape cover display or a narrow iOS Split View window
+    // needs one usable column even when ScreenUtil scales the design down.
+    final allowSplit = widget.allowSplit &&
+        (!IosWindowControls.isDuoOf(context) ||
+            data.size.shortestSide >= 600);
+    final spec = ViewportSpec.resolve(data.size, data.displayFeatures, allowSplit);
 
     ScreenUtil.configure(
       data: data,
@@ -238,12 +238,13 @@ class _AdaptiveViewportState extends State<AdaptiveViewport> {
       // （与 ScreenUtilInit 的做法相同）
       if (_spec != null) (context as Element).visitChildren(_markNeedsBuild);
       _spec = spec;
+      AdaptiveViewport.lastPointerDown = null;
       AdaptiveViewport.spec.value = spec;
     }
 
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (e) => AdaptiveViewport.lastPointerDown = e.position,
+      onPointerDown: (e) => AdaptiveViewport.lastPointerDown = e.localPosition - content.topLeft,
       child: _ViewportScope(spec: spec, child: widget.child),
     );
   }
