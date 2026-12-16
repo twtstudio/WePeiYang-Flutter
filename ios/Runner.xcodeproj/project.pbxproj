@@ -37,7 +37,6 @@
 		A1B2C3D4E5F6012300000002 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6012300000004 /* FlutterGeneratedPluginSwiftPackage */; };
 		D302FA1E28C6654400B47A90 /* UMAnalyticsSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA1B28C6654400B47A90 /* UMAnalyticsSwift.swift */; };
 		D302FA1F28C6654400B47A90 /* UMCommonSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA1C28C6654400B47A90 /* UMCommonSwift.swift */; };
-		D302FA2028C6654400B47A90 /* UMCommonLogSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA1D28C6654400B47A90 /* UMCommonLogSwift.swift */; };
 		D302FA2228C67F6800B47A90 /* GetuiExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA2128C67F6800B47A90 /* GetuiExtension.swift */; };
 		D302FA2428C67F9600B47A90 /* ChannelConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA2328C67F9600B47A90 /* ChannelConfiguration.swift */; };
 		D302FA2828C75F2400B47A90 /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D302FA2728C75F2400B47A90 /* Storage.swift */; };
@@ -127,7 +126,6 @@
 		C314E7004B5FFC2B48B54E11 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		D302FA1B28C6654400B47A90 /* UMAnalyticsSwift.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UMAnalyticsSwift.swift; sourceTree = "<group>"; };
 		D302FA1C28C6654400B47A90 /* UMCommonSwift.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UMCommonSwift.swift; sourceTree = "<group>"; };
-		D302FA1D28C6654400B47A90 /* UMCommonLogSwift.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UMCommonLogSwift.swift; sourceTree = "<group>"; };
 		D302FA2128C67F6800B47A90 /* GetuiExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetuiExtension.swift; sourceTree = "<group>"; };
 		D302FA2328C67F9600B47A90 /* ChannelConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelConfiguration.swift; sourceTree = "<group>"; };
 		D302FA2728C75F2400B47A90 /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Storage.swift; sourceTree = "<group>"; };
@@ -321,7 +319,6 @@
 			children = (
 				D302FA1B28C6654400B47A90 /* UMAnalyticsSwift.swift */,
 				D302FA1C28C6654400B47A90 /* UMCommonSwift.swift */,
-				D302FA1D28C6654400B47A90 /* UMCommonLogSwift.swift */,
 			);
 			path = UMSwift;
 			sourceTree = "<group>";
@@ -377,7 +374,6 @@
 				56B1FDC42890231A00569DB3 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				C8750B745E8CD73C5CC56DC3 /* [CP] Embed Pods Frameworks */,
-				3210BCA0C1EBDA2CA16B4110 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
@@ -456,27 +452,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		3210BCA0C1EBDA2CA16B4110 /* [CP] Copy Pods Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-input-files.xcfilelist",
-			);
-			inputPaths = (
-			);
-			name = "[CP] Copy Pods Resources";
-			outputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-resources.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -583,7 +558,6 @@
 				9D7D7FF328D8A74D004C4576 /* pushHandler.swift in Sources */,
 				3B4741E62BD7EBC200A785FD /* themeHandler.swift in Sources */,
 				D302FA2228C67F6800B47A90 /* GetuiExtension.swift in Sources */,
-				D302FA2028C6654400B47A90 /* UMCommonLogSwift.swift in Sources */,
 				56ECC29028D8C3C700181B96 /* Model.swift in Sources */,
 				D302FA2428C67F9600B47A90 /* ChannelConfiguration.swift in Sources */,
 				D302FA2828C75F2400B47A90 /* Storage.swift in Sources */,
@@ -685,7 +659,6 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"ARCHS[sdk=iphonesimulator*]" = x86_64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
@@ -935,7 +908,6 @@
 			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"ARCHS[sdk=iphonesimulator*]" = x86_64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
@@ -963,7 +935,6 @@
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"ARCHS[sdk=iphonesimulator*]" = x86_64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;

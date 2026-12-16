@@ -19,13 +19,17 @@ class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, GeTuiSdkDe
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         // 友盟sdk
-        UMCommonLogSwift.setUpUMCommonLogManager()
-        // 是否打开日志
         UMCommonSwift.setLogEnabled(bFlag: false)
         UMCommonSwift.initWithAppkey(appKey: "605440876ee47d382b8b74c3", channel: "App Store")
 
         // [ GTSDK ]：使用APPID/APPKEY/APPSECRENT启动个推
-        GeTuiSdk.start(withAppId: KGTInfo.kGtAppId, appKey: KGTInfo.kGtAppKey, appSecret: KGTInfo.kGtAppSecret, delegate: self)
+        GeTuiSdk.start(
+            withAppId: KGTInfo.kGtAppId,
+            appKey: KGTInfo.kGtAppKey,
+            appSecret: KGTInfo.kGtAppSecret,
+            delegate: self,
+            launchingOptions: launchOptions
+        )
         // [ GTSDK ]: 注册远程通知
         GeTuiSdk.registerRemoteNotification([.alert, .badge, .sound])
 
@@ -42,6 +46,7 @@ class SceneDelegate: FlutterSceneDelegate {
     override func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
                         options connectionOptions: UIScene.ConnectionOptions) {
         super.scene(scene, willConnectTo: session, options: connectionOptions)
+        GeTuiSdk.handleSceneWillConnect(with: connectionOptions)
         if let shortcut = connectionOptions.shortcutItem {
             // 冷启动时等待 Dart 注册快捷操作通道。
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

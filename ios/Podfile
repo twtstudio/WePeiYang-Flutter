@@ -32,10 +32,12 @@ target 'Runner' do
   use_frameworks!
   use_modular_headers!
   
-  pod 'UMCCommonLog', '2.0.0'
-  pod 'UMCommon', '7.2.5'
-  pod 'UMDevice', '1.1.0'
-  pod 'GTSDK', '2.6.2.0'
+  pod 'GTSDK', '3.1.2.0'
+  pod 'GTCommonSDK', '3.2.7.0-noidfa'
+  pod 'ZXSDK-Noidfa', '3.3.4'
+
+  pod 'UMCommon', '7.5.11'
+  pod 'UMDevice', '3.6.0'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
@@ -54,9 +56,6 @@ post_install do |installer|
       config.build_settings['EXPANDED_CODE_SIGN_IDENTITY'] = ""
       config.build_settings['CODE_SIGNING_REQUIRED'] = "NO"
       config.build_settings['CODE_SIGNING_ALLOWED'] = "NO"
-
-      # Exclude arm64 for simulator to fix GTSDK linker issue
-      config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
 
       # You can enable the permissions needed here
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
