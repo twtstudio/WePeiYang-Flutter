@@ -11,7 +11,7 @@ export default class ScheduleFormAbility extends FormExtensionAbility {
     const extra = params?.['ohos.extra.form'] as Record<string, Object> | undefined;
     const rawId = params?.[formInfo.FormParam.IDENTITY_KEY] ?? extra?.['formId'];
     const size = params?.[formInfo.FormParam.DIMENSION_KEY];
-    const dimension = size === 2 ? '2*2' : size === 4 ? '4*4' : '2*4';
+    const dimension = this.dimensionFor(typeof size === 'number' ? size : undefined);
     if (typeof rawId === 'string' && rawId) {
       registerScheduleForm(dir, rawId, dimension);
       scheduleNextRefresh(dir, rawId);
@@ -21,6 +21,16 @@ export default class ScheduleFormAbility extends FormExtensionAbility {
 
   onUpdateForm(formId: string): void {
     refreshScheduleForm(this.context.getApplicationContext().filesDir, formId).catch(() => {});
+  }
+
+  onSizeChanged(formId: string, newDimension: formInfo.FormDimension, _newRect: formInfo.Rect): void {
+    const dir = this.context.getApplicationContext().filesDir;
+    registerScheduleForm(dir, formId, this.dimensionFor(newDimension));
+    this.onUpdateForm(formId);
+  }
+
+  private dimensionFor(size: number | undefined): string {
+    return size === formInfo.FormDimension.Dimension_4_4 ? '4*4' : '2*2';
   }
 
   onCastToNormalForm(formId: string): void {

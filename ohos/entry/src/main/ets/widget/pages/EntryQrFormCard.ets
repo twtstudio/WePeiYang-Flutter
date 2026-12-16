@@ -8,6 +8,7 @@ struct EntryQrFormCard {
   @LocalStorageProp('canRefresh') canRefresh: boolean = false;
   @LocalStorageProp('expiresAt') @Watch('updateExpiry') expiresAt: number = 0;
   @State private expired: boolean = false;
+  @State private qrSize: number = 90;
   private readonly timer = new TextTimerController();
 
   private updateExpiry(): void {
@@ -62,10 +63,19 @@ struct EntryQrFormCard {
 
       if (this.code && !this.expired && this.expiresAt > Date.now()) {
         Column({ space: 3 }) {
-          QRCode(this.code)
-            .width(90)
-            .height(90)
-            .onClick(() => this.refresh())
+          Column() {
+            QRCode(this.code)
+              .width(this.qrSize)
+              .height(this.qrSize)
+              .onClick(() => this.refresh())
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+          .onSizeChange((_oldSize: SizeOptions, newSize: SizeOptions) => {
+            const size = Math.floor(Math.min(Number(newSize.width), Number(newSize.height)));
+            if (size > 0 && size !== this.qrSize) this.qrSize = size;
+          })
           TextTimer({
             isCountDown: true,
             count: Math.max(1, this.expiresAt - Date.now()),

@@ -11,7 +11,8 @@
       "updateEnabled": false,
       "updateDuration": 0,
       "defaultDimension": "2*2",
-      "supportDimensions": ["2*2", "2*4"]
+      "resizable": true,
+      "supportDimensions": ["2*2", "4*4"]
     }
   ]
 }

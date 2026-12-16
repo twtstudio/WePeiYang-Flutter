@@ -10,8 +10,9 @@
       "isDefault": true,
       "updateEnabled": true,
       "updateDuration": 1,
-      "defaultDimension": "2*4",
-      "supportDimensions": ["2*2", "2*4", "4*4"]
+      "defaultDimension": "2*2",
+      "resizable": true,
+      "supportDimensions": ["2*2", "4*4"]
     }
   ]
 }

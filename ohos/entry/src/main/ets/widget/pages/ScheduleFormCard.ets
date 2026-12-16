@@ -29,8 +29,7 @@ const BAR_COLOR = '#4F586B';
 struct ScheduleFormCard {
   @LocalStorageProp('courses') courses: ScheduleCourse[] = [];
   @LocalStorageProp('isEmpty') isEmpty: boolean = true;
-  // 系统在添加卡片时注入当前卡片尺寸，如 "2*2"、"2*4"、"4*4"
-  @LocalStorageProp('formDimension') formDimension: string = '2*4';
+  @LocalStorageProp('formDimension') formDimension: string = '2*2';
   @LocalStorageProp('weekday') weekday: number = 1;
   // 课表数据尚未同步（首次添加或数据被清理），与「今天没课」要区分开
   @LocalStorageProp('hasData') hasData: boolean = false;
