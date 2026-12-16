@@ -374,6 +374,7 @@
 				56B1FDC42890231A00569DB3 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				C8750B745E8CD73C5CC56DC3 /* [CP] Embed Pods Frameworks */,
+				D1D650E1A75C4D3C9F37B1C2 /* Copy SDK Privacy Manifests */,
 			);
 			buildRules = (
 			);
@@ -524,6 +525,32 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		D1D650E1A75C4D3C9F37B1C2 /* Copy SDK Privacy Manifests */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/copy_sdk_privacy.sh",
+				"$(PODS_XCFRAMEWORKS_BUILD_DIR)/GTSDK/GTSDK.framework/PrivacyInfo.xcprivacy",
+				"$(PODS_XCFRAMEWORKS_BUILD_DIR)/GTCommonSDK/GTCommonSDK.framework/PrivacyInfo.xcprivacy",
+				"$(PODS_XCFRAMEWORKS_BUILD_DIR)/ZXSDK-Noidfa/ZXSDK.framework/PrivacyInfo.xcprivacy",
+				"$(PODS_XCFRAMEWORKS_BUILD_DIR)/UMCommon/UMCommon.framework/PrivacyInfo.xcprivacy",
+				"$(PODS_XCFRAMEWORKS_BUILD_DIR)/UMDevice/UMDevice.framework/PrivacyInfo.xcprivacy",
+			);
+			name = "Copy SDK Privacy Manifests";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GTSDK_Privacy.bundle",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GTCommonSDK_Privacy.bundle",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ZXSDK_Privacy.bundle",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/UMCommon_Privacy.bundle",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/UMDevice_Privacy.bundle",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "/bin/bash \"$SCRIPT_INPUT_FILE_0\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
