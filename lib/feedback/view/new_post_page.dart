@@ -115,7 +115,10 @@ class _NewPostPageState extends State<NewPostPage> {
           },
           onFailure: (e) {
             Navigator.pop(context);
-            ToastProvider.error('发送图片失败或图片不合规\n${e.error.toString()}');
+            final reason = e.error;
+            ToastProvider.error(reason is String && reason.trim().isNotEmpty
+                ? '图片上传失败：$reason'
+                : '图片上传失败，请稍后重试');
           });
     } else {
       FeedbackService.sendPost(
@@ -1140,6 +1143,7 @@ class ImagesGridView extends StatefulWidget {
 
 class _ImagesGridViewState extends State<ImagesGridView> {
   static const maxImage = 3;
+  static const maxImageBytes = 2000 * 1024;
 
   loadAssets() async {
     final assets = await ImageSave.pickImages(context,
@@ -1148,28 +1152,37 @@ class _ImagesGridViewState extends State<ImagesGridView> {
             requestType: RequestType.image,
             themeColor:
                 WpyTheme.of(context).get(WpyColorKey.primaryActionColor)));
-    if (assets == null) return; // 取消选择图片的情况
-    for (int i = 0; i < assets.length; i++) {
-      File? file = await assets[i].file;
-      if (file == null) {
-        ToastProvider.error('选取图片异常，请重新尝试');
+    if (assets == null || assets.isEmpty) return;
+    try {
+      final original = await assets.single.file;
+      if (original == null) {
+        ToastProvider.error('无法读取图片，请重新选择');
         return;
       }
-      for (int j = 0; file!.lengthSync() > 2000 * 1024 && j < 10; j++) {
-        final targetPath = '${file.path}_compressed.jpg';
-        final r = await FlutterImageCompress.compressAndGetFile(
-            file.path, targetPath,
+
+      var file = original;
+      for (int i = 0; i < 10 && await file.length() > maxImageBytes; i++) {
+        final compressed = await FlutterImageCompress.compressAndGetFile(
+            file.path, '${file.path}_compressed.jpg',
             quality: 80);
-        if (r != null) file = File(r.path);
-        if (j == 10) {
-          ToastProvider.error('您的图片 ${i + 1} 实在太大了，请自行压缩到2MB内再试吧');
+        if (compressed == null) {
+          ToastProvider.error('图片压缩失败');
           return;
         }
+        file = File(compressed.path);
       }
-      Provider.of<NewPostProvider>(context, listen: false).images.add(file);
+      if (await file.length() > maxImageBytes) {
+        ToastProvider.error('图片压缩后仍过大，请压缩至2MB以内再试');
+        return;
+      }
+      if (!mounted) return;
+      context.read<NewPostProvider>().images.add(file);
+      setState(() {});
+    } on FileSystemException {
+      ToastProvider.error('无法读取或保存图片');
+    } on PlatformException {
+      ToastProvider.error('图片处理失败，请重新选择图片');
     }
-    if (!mounted) return;
-    setState(() {});
   }
 
   Widget imgBuilder(index, List<File> data, length, {onTap, mask = false}) {

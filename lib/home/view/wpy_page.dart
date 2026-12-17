@@ -161,9 +161,14 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
               Expanded(
                 child: LayoutBuilder(builder: (context, constraints) {
                   final width = constraints.maxWidth;
-                  return _buildScrollBody(
-                    wrapTools: width >= _largeMinWidth.w,
-                    sideBySide: width >= _panelsMinWidth.w,
+                  return MediaQuery.removePadding(
+                    context: context,
+                    // 信息区已给底部导航栏留位，列表无需再加一份底部间距。
+                    removeBottom: true,
+                    child: _buildScrollBody(
+                      wrapTools: width >= _largeMinWidth.w,
+                      sideBySide: width >= _panelsMinWidth.w,
+                    ),
                   );
                 }),
               ),
@@ -213,10 +218,10 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  /// 今日课程在上，下方白色卡片恰好占满一屏，自习室/GPA/考表填满卡片剩余高度
-  /// （不再露出底部的背景色）。手机上与原来一致；较宽时功能卡片换行铺开，
-  /// 足够宽时自习室/GPA/考表三栏并排。
+  /// 今日课程在上，下方白色卡片填满视口并延伸至导航栏下方。
+  /// 较宽时功能卡片换行铺开，足够宽时自习室/GPA/考表三栏并排。
   Widget _buildScrollBody({bool wrapTools = false, bool sideBySide = false}) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Provider<ScrollSynchronizer>(
       create: (_) => ScrollSynchronizer.fromExist(_sc),
       child: ListenableBuilder(
@@ -235,7 +240,9 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
               children: [
                 TodayCoursesWidget(),
                 SizedBox(
-                  height: math.max(viewport.maxHeight, _minSheetHeight.h),
+                  // 把原来列表尾部的滚动空间分给卡片内容，滚到底时内容仍贴住导航栏。
+                  height: math.max(viewport.maxHeight, _minSheetHeight.h) +
+                      bottomInset,
                   child: _buildSheet(
                     margin: EdgeInsets.only(top: 20.h),
                     // 一直延伸到屏幕底部，只有上方是圆角

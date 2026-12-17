@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
 import 'package:we_pei_yang_flutter/commons/util/text_util.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
 import 'package:we_pei_yang_flutter/studyroom/model/studyroom_provider.dart';
 import 'package:we_pei_yang_flutter/studyroom/util/studyroom_images.dart';
 import 'package:we_pei_yang_flutter/studyroom/view/widget/building_grid_view.dart';
@@ -38,7 +39,11 @@ class MainPageStudyRoomWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(left: 22.w, right: 22.w, bottom: 20.h),
+      padding: EdgeInsets.only(
+        left: 22.w,
+        right: 22.w,
+        bottom: context.windowClass == WindowClass.compact ? 0 : 20.h,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

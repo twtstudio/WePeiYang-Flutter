@@ -240,9 +240,10 @@ class _ReplyDetailPageState extends State<ReplyDetailPage> {
       key: launchKey,
     );
 
+    final backgroundColor =
+        WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor);
     final body = ColoredBox(
-      // background color
-      color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
+      color: backgroundColor,
       child: Column(
         children: [
           mainList,
@@ -466,7 +467,7 @@ class _ReplyDetailPageState extends State<ReplyDetailPage> {
       elevation: 0,
     );
 
-    return SafeArea(
+    final page = SafeArea(
       top: false,
       child: PopScope(
         onPopInvokedWithResult: (didPop, _) {
@@ -497,5 +498,7 @@ class _ReplyDetailPageState extends State<ReplyDetailPage> {
         ),
       ),
     );
+
+    return ColoredBox(color: backgroundColor, child: page);
   }
 }
