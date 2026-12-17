@@ -21,6 +21,14 @@ class NewPostProvider {
       content.isNotEmpty &&
       ((type == 1 && department != null) || (type != 1));
 
+  void removeImage(int index) {
+    images.removeAt(index);
+    masked = [
+      for (final i in masked)
+        if (i != index) i > index ? i - 1 : i,
+    ];
+  }
+
   void clear() {
     title = "";
     content = "";

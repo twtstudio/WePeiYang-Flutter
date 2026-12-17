@@ -79,68 +79,46 @@ class _NewPostPageState extends State<NewPostPage> {
           : ToastProvider.error('内容与标题不能为空！');
       return;
     }
-    _showLoading();
-    if (dataModel.images.isNotEmpty) {
-      FeedbackService.postPic(
-          images: dataModel.images,
-          onResult: (images) {
-            dataModel.images.clear();
-            if (dataModel.check) {
-              FeedbackService.sendPost(
-                type: args.isFollowing ? args.type : dataModel.type,
-                title: dataModel.title,
-                content: dataModel.content,
-                tagId: args.isFollowing ? args.tagId : dataModel.tag?.id ?? '',
-                departmentId: dataModel.department?.id ?? '',
-                images: images,
-                masked: dataModel.masked,
-                campus: campusNotifier.value,
-                onSuccess: () {
-                  ToastProvider.success('发布成功');
-                  Navigator.pop(context);
-                  Navigator.pop(context);
-                },
-                onFailure: (e) {
-                  Navigator.pop(context);
-                  ToastProvider.error('发帖失败，内容已暂存\n${e.error.toString()}');
-                },
-              );
-              dataModel.clear();
-            } else {
-              dataModel.type == 1
-                  ? ToastProvider.error('内容标题与部门不能为空！')
-                  : ToastProvider.error('内容与标题不能为空！');
-            }
-          },
-          onFailure: (e) {
-            Navigator.pop(context);
-            final reason = e.error;
-            ToastProvider.error(reason is String && reason.trim().isNotEmpty
-                ? '图片上传失败：$reason'
-                : '图片上传失败，请稍后重试');
-          });
-    } else {
+
+    void publish(List<String> images) {
       FeedbackService.sendPost(
         type: args.isFollowing ? args.type : dataModel.type,
         title: dataModel.title,
         content: dataModel.content,
         tagId: args.isFollowing ? args.tagId : dataModel.tag?.id ?? '',
         departmentId: dataModel.department?.id ?? '',
-        images: [],
+        images: images,
+        masked: dataModel.masked,
         campus: campusNotifier.value,
         onSuccess: () {
+          dataModel.clear();
           ToastProvider.success('发布成功');
           Navigator.pop(context);
           Navigator.pop(context);
         },
         onFailure: (e) {
-          dataModel.clear();
-          ToastProvider.error(e.error.toString());
           Navigator.pop(context);
+          ToastProvider.error('发帖失败，内容已保留\n${e.error}');
         },
       );
-      dataModel.clear();
     }
+
+    _showLoading();
+    if (dataModel.images.isEmpty) {
+      publish(const []);
+      return;
+    }
+    FeedbackService.postPic(
+      images: dataModel.images,
+      onResult: publish,
+      onFailure: (e) {
+        Navigator.pop(context);
+        final reason = e.error;
+        ToastProvider.error(reason is String && reason.trim().isNotEmpty
+            ? '图片上传失败：$reason'
+            : '图片上传失败，请稍后重试');
+      },
+    );
   }
 
   VoteFormController _voteFormController = VoteFormController();
@@ -1296,8 +1274,7 @@ class _ImagesGridViewState extends State<ImagesGridView> {
                   ),
                   onTap: () {
                     Navigator.pop(context);
-                    data.images.removeAt(index);
-                    setState(() {});
+                    setState(() => data.removeImage(index));
                   },
                 ),
               ],
