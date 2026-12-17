@@ -10,6 +10,7 @@ void main() {
 
   late PushManager manager;
   late Completer<bool> firstResponse;
+  late bool secondUploadSucceeds;
   late List<(String?, String)> requests;
 
   void login(String user) {
@@ -20,15 +21,23 @@ void main() {
   Future<void> bindIosCid(String cid) =>
       manager.updateCid(cid, iosUser: CommonPreferences.userNumber.value);
 
+  void cacheBindingForB() {
+    CommonPreferences.pushUser.value = 'B';
+    CommonPreferences.pushCid.value = 'device';
+    CommonPreferences.pushTime.value = DateTime.now().toIso8601String();
+  }
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await CommonPreferences.init();
     login('A');
     firstResponse = Completer<bool>();
+    secondUploadSucceeds = true;
     requests = [];
     manager = PushManager((cid, {iosUser}) async {
       requests.add((iosUser, cid));
       if (requests.length == 1) return firstResponse.future;
+      if (requests.length == 2) return secondUploadSucceeds;
       return true;
     });
   });
@@ -64,15 +73,39 @@ void main() {
   });
 
   test('切回有近期缓存的账号时，仍要覆盖刚完成的旧账号绑定', () async {
-    CommonPreferences.pushUser.value = 'B';
-    CommonPreferences.pushCid.value = 'device';
-    CommonPreferences.pushTime.value = DateTime.now().toIso8601String();
+    cacheBindingForB();
     final finished = bindIosCid('device');
     login('B');
     await bindIosCid('device');
     firstResponse.complete(true);
     await finished;
     expect(requests, [('A', 'device'), ('B', 'device')]);
+  });
+
+  test('A 的请求先于 B 的首页回调完成时，B 的旧缓存不能阻止重新绑定', () async {
+    cacheBindingForB();
+    final finished = bindIosCid('device');
+    login('B');
+    firstResponse.complete(true);
+    await finished;
+
+    await bindIosCid('device');
+    expect(requests, [('A', 'device'), ('B', 'device')]);
+    expect(CommonPreferences.pushUser.value, 'B');
+  });
+
+  test('切回 B 后首次覆盖绑定失败，下次仍可重试', () async {
+    cacheBindingForB();
+    secondUploadSucceeds = false;
+    final finished = bindIosCid('device');
+    login('B');
+    await bindIosCid('device');
+    firstResponse.complete(true);
+    await finished;
+
+    await bindIosCid('device');
+    expect(requests, [('A', 'device'), ('B', 'device'), ('B', 'device')]);
+    expect(CommonPreferences.pushUser.value, 'B');
   });
 
   test('旧首页迟到的 CID 不能替换新账号的待发请求', () async {

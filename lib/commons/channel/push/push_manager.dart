@@ -134,21 +134,16 @@ class PushManager extends ChangeNotifier {
     if (iosUser == null) return _uploadIfNeeded(cid);
     if (cid.isEmpty || iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
 
-    final binding = (user: iosUser, cid: cid);
-    _pendingIosCid = binding;
+    _pendingIosCid = (user: iosUser, cid: cid);
     if (_bindingIosCid) return;
 
     _bindingIosCid = true;
     try {
-      var previous = binding;
       while (_pendingIosCid != null) {
         final pending = _pendingIosCid!;
         _pendingIosCid = null;
         if (!_isCurrentUser(pending.user)) break;
-        // 上一笔请求可能已改变服务端绑定，切回旧账号时不能沿用本地缓存。
-        await _uploadIfNeeded(pending.cid,
-            iosUser: pending.user, ignoreCache: pending != previous);
-        previous = pending;
+        await _uploadIfNeeded(pending.cid, iosUser: pending.user);
       }
     } finally {
       _bindingIosCid = false;
@@ -158,17 +153,17 @@ class PushManager extends ChangeNotifier {
   bool _isCurrentUser(String user) =>
       CommonPreferences.isLogin.value && CommonPreferences.userNumber.value == user;
 
-  Future<void> _uploadIfNeeded(String cid,
-      {String? iosUser, bool ignoreCache = false}) async {
+  Future<void> _uploadIfNeeded(String cid, {String? iosUser}) async {
     final user = CommonPreferences.userNumber.value;
     final now = DateTime.now();
     final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
         now.subtract(Duration(days: 3));
-    if (!ignoreCache &&
-        cid == CommonPreferences.pushCid.value &&
+    if (cid == CommonPreferences.pushCid.value &&
         user == CommonPreferences.pushUser.value &&
         now.difference(lastTime).inDays < 3) return;
 
+    // 请求发出后服务端绑定可能已改变，只有当前账号上报成功才能恢复缓存。
+    if (iosUser != null) CommonPreferences.pushUser.clear();
     if (!await _uploadCid(cid, iosUser: iosUser)) return;
     if (iosUser != null && !_isCurrentUser(iosUser)) return;
     CommonPreferences.pushCid.value = cid;
