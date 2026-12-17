@@ -614,10 +614,11 @@ class _LikeMessageItemState extends State<LikeMessageItem> {
 
     return WButton(
       onPressed: () async {
-        await widget.onTapDown.call();
-
         ///点内部的帖子区域块跳转到帖子
         if (success ?? false) {
+          /// 帖子没加载不清除消息提醒
+          await widget.onTapDown.call();
+
           await Navigator.pushNamed(
             context,
             FeedbackRouter.detail,
