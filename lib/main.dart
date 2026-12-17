@@ -355,7 +355,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
         ChangeNotifierProvider(create: (_) => GPANotifier()),
         ChangeNotifierProvider(create: (_) => PushManager()),
         ChangeNotifierProvider(create: (_) => UpdateManager()),
-        ChangeNotifierProvider(create: (_) => AnimationProvider()),
+        ChangeNotifierProvider(lazy: false, create: (_) => AnimationProvider()),
         ChangeNotifierProvider(create: (_) => xiaotianChatState()),
         ...scheduleProviders,
         ...studyroomProviders,
