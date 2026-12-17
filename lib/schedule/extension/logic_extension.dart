@@ -36,15 +36,15 @@ List<List<bool>> getBoolMatrix(int week, int weekCount, List<Course> courses) {
 /// 获取合并后的*本周*课程
 /// List<List<Pair<Course, int>>> 存储所有冲突课程，每个子List的第一个课程外显，其他位置的课程均与List[0]冲突
 List<List<Pair<Course, int>>> getMergedActiveCourses(
-    CourseProvider provider, int dayNumber) {
+    CourseProvider provider, int dayNumber, int week) {
   // 整理出所有本周arrange
   List<Pair<Course, int>> pairList = [];
   // 先添加普通课程
-  provider.schoolCoursesForWeek(provider.selectedWeek).forEach((course) {
+  provider.schoolCoursesForWeek(week).forEach((course) {
     for (int j = 0; j < course.arrangeList.length; j++) {
       course.arrangeList[j].showMode = 0; // 这里很坑，需要重置状态
       if (judgeActiveInWeek(
-          provider.selectedWeek, provider.weekCount, course.arrangeList[j])) {
+          week, provider.weekCount, course.arrangeList[j])) {
         pairList.add(Pair<Course, int>(course, j));
 
         //对于特殊课程做了合并
@@ -88,13 +88,15 @@ List<List<Pair<Course, int>>> getMergedActiveCourses(
   });
   // 再添加自定义课程
   for (int i = 0; i < provider.customCourses.length; i++) {
-    var course = provider.customCourses[i];
-    course.index = null; // 重置状态
+    // 相邻周会同时渲染，各页的冲突标记不能写回原课程。
+    final source = provider.customCourses[i];
+    final course = Course.custom(source.name, source.credit, source.weeks,
+        source.teacherList, [for (final a in source.arrangeList) a.copyWith()])
+      ..index = i;
     for (int j = 0; j < course.arrangeList.length; j++) {
       course.arrangeList[j].showMode = 0; // 重置状态
       if (judgeActiveInWeek(
-          provider.selectedWeek, provider.weekCount, course.arrangeList[j])) {
-        course.index = i;
+          week, provider.weekCount, course.arrangeList[j])) {
         pairList.add(Pair<Course, int>(course, j));
       }
     }

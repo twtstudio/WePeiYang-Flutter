@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
@@ -22,22 +24,59 @@ double get _canvasWidth {
 const double _canvasHeight = _cubeSideLength * 5 + _spacingLength * 4;
 
 /// 星期切换栏
-class WeekSelectWidget extends StatelessWidget {
+class WeekSelectWidget extends StatefulWidget {
+  @override
+  State<WeekSelectWidget> createState() => _WeekSelectWidgetState();
+}
+
+class _WeekSelectWidgetState extends State<WeekSelectWidget> {
   /// 一行完整显示的周数
   static const _visibleWeeks = 4;
+  late final PageController _controller = PageController(
+    viewportFraction: 1 / _visibleWeeks,
+    initialPage: max(0, context.read<CourseProvider>().selectedWeek - 2),
+    keepPage: false,
+  );
+  int? _selectedWeek;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final week = context.watch<CourseProvider>().selectedWeek;
+    final hidden = context.watch<CourseDisplayProvider>().shrink;
+    if (hidden || _selectedWeek == week) {
+      if (hidden) _selectedWeek = null;
+      return;
+    }
+    _selectedWeek = week;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients || _selectedWeek != week) return;
+      final first = _controller.page!;
+      final index = week - 1;
+      if (index >= first && index + 1 <= first + _visibleWeeks) return;
+      _controller.animateToPage(
+        index < first ? index : week - _visibleWeeks,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     var listView = Builder(
       builder: (context) {
         var provider = context.watch<CourseProvider>();
-        var current = provider.currentWeek;
-        if (current == 1) current++;
 
         // 一屏均分显示 [_visibleWeeks] 周，每周在自己的格子里居中，可自由横向滚动
         return PageView.builder(
-            controller: PageController(
-                viewportFraction: 1 / _visibleWeeks, initialPage: current - 2),
+            controller: _controller,
             padEnds: false,
             pageSnapping: false,
             itemCount: provider.weekCount,

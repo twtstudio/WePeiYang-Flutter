@@ -16,9 +16,10 @@ class AnimatedActiveCourse extends StatelessWidget {
   final bool _hide;
   final bool _warning;
   final bool isSinglePeriod;
+  final bool animate;
 
   AnimatedActiveCourse(this._pairs, this._hide, this._warning,
-      {this.isSinglePeriod = false});
+      {this.isSinglePeriod = false, this.animate = true});
 
   _activeNameStyle(context) => TextUtil.base.bright(context).bold.sp(11);
 
@@ -87,6 +88,8 @@ class AnimatedActiveCourse extends StatelessWidget {
         ),
       ),
     );
+
+    if (!animate) return Opacity(opacity: 0.8, child: detail);
 
     return AnimationExecutor(
       duration: _duration,
