@@ -29,6 +29,11 @@ class AuthDio extends DioAbstract {
   @override
   InterceptorsWrapper? get errorInterceptor =>
       InterceptorsWrapper(onRequest: (options, handler) {
+        // 请求经过异步拦截器时可能已换号，不能带新账号的 token 发送旧绑定。
+        final cidUser = options.extra['iosCidUser'];
+        if (cidUser != null && cidUser != CommonPreferences.userNumber.value) {
+          return handler.reject(WpyDioException(error: '推送绑定账号已切换'));
+        }
         options.headers['token'] = CommonPreferences.token.value;
         return handler.next(options);
       }, onResponse: (response, handler) {
@@ -37,7 +42,10 @@ class AuthDio extends DioAbstract {
         if (code != 0 && error == "")
           error = "发生未知错误，请重新尝试或联系管理员：错误码$code";
 
-        if (code == 40005)
+        // 旧账号的 CID 请求过期时，不打断当前账号的登录状态。
+        final cidUser = response.requestOptions.extra['iosCidUser'];
+        if (code == 40005 &&
+            (cidUser == null || cidUser == CommonPreferences.userNumber.value))
           Navigator.pushNamedAndRemoveUntil(
             WePeiYangApp.navigatorState.currentContext!,
             AuthRouter.login,
@@ -443,21 +451,29 @@ class AuthService with AsyncTimer {
     });
   }
 
-  /// 获取cid
-  static updateCid(String cid,
-      {required OnResult<String> onResult,
-      required OnFailure onFailure}) async {
-    AsyncTimer.runRepeatChecked('updateCid', () async {
+  /// iOS 在 PushManager 中串行绑定，其他平台保留原有去重策略。
+  static Future<bool> updateCid(String cid, {String? iosUser}) async {
+    var success = false;
+    Future<void> send() async {
       try {
-        var res = await authDio.post("notification/cid",
+        await authDio.post("notification/cid",
             data: {'cid': cid},
-            options: Options(contentType: Headers.formUrlEncodedContentType));
-
-        onResult(res.data.toString());
-      } on DioException catch (e) {
-        onFailure(e);
+            options: Options(
+              contentType: Headers.formUrlEncodedContentType,
+              extra: {if (iosUser != null) 'iosCidUser': iosUser},
+            ));
+        success = true;
+      } on DioException {
+        debugPrint('CID 更新失败');
       }
-    });
+    }
+
+    if (iosUser != null) {
+      await send();
+    } else {
+      await AsyncTimer.runRepeatChecked('updateCid', send);
+    }
+    return success;
   }
 
   static Future<NAcidInfo> checkNuclearAcid() async {

@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show SystemNavigator, SystemUiOverlayStyle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:we_pei_yang_flutter/auth/network/auth_service.dart';
 import 'package:we_pei_yang_flutter/commons/channel/push/push_manager.dart';
 import 'package:we_pei_yang_flutter/commons/channel/statistics/umeng_statistics.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
@@ -81,13 +79,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         // 个推可能在首页加载完成后才注册成功，不能让旧页面绑定新账号。
         final user = CommonPreferences.userNumber.value;
         manager.initGeTuiSdk(onIosClientId: (cid) {
-          if (mounted && CommonPreferences.userNumber.value == user) {
-            _updateCid(cid);
-          }
+          if (mounted) manager.updateCid(cid, iosUser: user);
         });
       } else {
         manager.initGeTuiSdk();
-        _updateCid((await manager.getCid()) ?? '');
+        manager.updateCid((await manager.getCid()) ?? '');
       }
 
       // 检查当前是否有未处理的事件
@@ -113,27 +109,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         );
       }
     });
-  }
-
-  void _updateCid(String cid) {
-    final user = CommonPreferences.userNumber.value;
-    final now = DateTime.now();
-    final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
-        now.subtract(Duration(days: 3));
-    if (cid != CommonPreferences.pushCid.value ||
-        user != CommonPreferences.pushUser.value ||
-        now.difference(lastTime).inDays >= 3) {
-      AuthService.updateCid(cid, onResult: (_) {
-        if (Platform.isIOS && CommonPreferences.userNumber.value != user) return;
-        debugPrint('cid $cid 更新成功');
-        CommonPreferences.pushCid.value = cid;
-        CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
-        CommonPreferences.pushTime.value =
-            DateFormat('yyyy-MM-dd').format(now);
-      }, onFailure: (_) {
-        debugPrint('cid $cid 更新失败');
-      });
-    }
   }
 
   List<_HomeTabItem> _buildTabs() {

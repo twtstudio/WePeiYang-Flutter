@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:we_pei_yang_flutter/auth/network/auth_service.dart';
+import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/util/toast_provider.dart';
 
 import 'push_intent.dart';
@@ -12,7 +15,9 @@ import 'request_push_dialog.dart';
 export 'push_intent.dart';
 
 class PushManager extends ChangeNotifier {
-  PushManager() {
+  final Future<bool> Function(String cid, {String? iosUser}) _uploadCid;
+
+  PushManager([this._uploadCid = AuthService.updateCid]) {
     _pushChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'refreshPushPermission':
@@ -119,6 +124,56 @@ class PushManager extends ChangeNotifier {
         debugPrint('iOS 推送初始化失败：$error');
       }
     }
+  }
+
+  // 首页会随换号重建。由应用级的 PushManager 保留最新一次待绑定请求。
+  ({String user, String cid})? _pendingIosCid;
+  bool _bindingIosCid = false;
+
+  Future<void> updateCid(String cid, {String? iosUser}) async {
+    if (iosUser == null) return _uploadIfNeeded(cid);
+    if (cid.isEmpty || iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
+
+    final binding = (user: iosUser, cid: cid);
+    _pendingIosCid = binding;
+    if (_bindingIosCid) return;
+
+    _bindingIosCid = true;
+    try {
+      var previous = binding;
+      while (_pendingIosCid != null) {
+        final pending = _pendingIosCid!;
+        _pendingIosCid = null;
+        if (!_isCurrentUser(pending.user)) break;
+        // 上一笔请求可能已改变服务端绑定，切回旧账号时不能沿用本地缓存。
+        await _uploadIfNeeded(pending.cid,
+            iosUser: pending.user, ignoreCache: pending != previous);
+        previous = pending;
+      }
+    } finally {
+      _bindingIosCid = false;
+    }
+  }
+
+  bool _isCurrentUser(String user) =>
+      CommonPreferences.isLogin.value && CommonPreferences.userNumber.value == user;
+
+  Future<void> _uploadIfNeeded(String cid,
+      {String? iosUser, bool ignoreCache = false}) async {
+    final user = CommonPreferences.userNumber.value;
+    final now = DateTime.now();
+    final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
+        now.subtract(Duration(days: 3));
+    if (!ignoreCache &&
+        cid == CommonPreferences.pushCid.value &&
+        user == CommonPreferences.pushUser.value &&
+        now.difference(lastTime).inDays < 3) return;
+
+    if (!await _uploadCid(cid, iosUser: iosUser)) return;
+    if (iosUser != null && !_isCurrentUser(iosUser)) return;
+    CommonPreferences.pushCid.value = cid;
+    CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
+    CommonPreferences.pushTime.value = DateFormat('yyyy-MM-dd').format(now);
   }
 
   // 在设置里，可以手动打开推送
