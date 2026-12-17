@@ -31,6 +31,8 @@ class MessageCount {
 }
 
 class LikeMessage {
+  ///标记是否已经查看。评论可能存在相同问题，暂未测试
+  bool isRead = false;
   int type;
   Post post;
   Floor floor;
