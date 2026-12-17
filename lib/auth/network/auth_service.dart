@@ -42,10 +42,13 @@ class AuthDio extends DioAbstract {
         if (code != 0 && error == "")
           error = "发生未知错误，请重新尝试或联系管理员：错误码$code";
 
-        // 旧账号的 CID 请求过期时，不打断当前账号的登录状态。
-        final cidUser = response.requestOptions.extra['iosCidUser'];
-        if (code == 40005 &&
-            (cidUser == null || cidUser == CommonPreferences.userNumber.value))
+        // 同一账号重新登录后，旧 token 的 CID 响应也不能打断新会话。
+        final request = response.requestOptions;
+        final cidUser = request.extra['iosCidUser'];
+        final staleIosCid = cidUser != null &&
+            (cidUser != CommonPreferences.userNumber.value ||
+                request.headers['token'] != CommonPreferences.token.value);
+        if (code == 40005 && !staleIosCid)
           Navigator.pushNamedAndRemoveUntil(
             WePeiYangApp.navigatorState.currentContext!,
             AuthRouter.login,
