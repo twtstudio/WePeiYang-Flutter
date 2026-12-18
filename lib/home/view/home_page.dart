@@ -75,14 +75,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         .addListener(_handleXiaotianTabVisibilityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final manager = context.read<PushManager>();
-      if (Platform.isIOS) {
-        // 个推可能在首页加载完成后才注册成功，不能让旧页面绑定新账号。
-        final user = CommonPreferences.userNumber.value;
-        manager.initGeTuiSdk(onIosClientId: (cid) {
-          if (mounted) manager.updateCid(cid, iosUser: user);
-        });
-      } else {
-        manager.initGeTuiSdk();
+      manager.initGeTuiSdk();
+      if (!Platform.isIOS) {
         manager.updateCid((await manager.getCid()) ?? '');
       }
 

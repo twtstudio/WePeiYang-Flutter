@@ -14,9 +14,10 @@ extension Channel {
             }
             switch call.method {
             case "initGeTuiSdk":
-                app.startPush(result: result)
+                app.startPush()
+                result(app.currentClientId())
             case "getCid":
-                result(app.registeredClientId)
+                result(app.currentClientId())
             default:
                 result(FlutterMethodNotImplemented)
             }

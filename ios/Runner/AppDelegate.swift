@@ -16,11 +16,10 @@ class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, GeTuiSdkDe
     private let privacyVersion = 1
     private let privacyKey = "acceptedPrivacyVersion"
     private(set) var analyticsStarted = false
-    private var pushStarted = false
+    private var hasStartedPush = false
     private var pendingLaunchOptions: [UIApplication.LaunchOptionsKey: Any]?
     private var pendingSceneOptions: UIScene.ConnectionOptions?
-    var registeredClientId: String?
-    var pendingClientIdResult: FlutterResult?
+    private var registeredClientId: String?
 
     override func application(
         _ application: UIApplication,
@@ -43,15 +42,12 @@ class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, GeTuiSdkDe
         return true
     }
 
-    func startPush(result: @escaping FlutterResult) {
-        guard analyticsStarted else { return result(nil) }
-        if let clientId = registeredClientId { return result(clientId) }
-
-        // 首页重建时只通知最新一次请求，不阻塞页面的其他初始化。
-        pendingClientIdResult?(nil)
-        pendingClientIdResult = result
-        guard !pushStarted else { return }
-        pushStarted = true
+    func startPush() {
+        guard analyticsStarted else { return }
+        // 离线时由个推自行重连，只有 SDK 已停止才需要再次启动。
+        let firstStart = !hasStartedPush
+        guard firstStart || GeTuiSdk.status() == .stoped else { return }
+        hasStartedPush = true
         GeTuiSdk.start(
             withAppId: KGTInfo.kGtAppId,
             appKey: KGTInfo.kGtAppKey,
@@ -60,15 +56,31 @@ class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, GeTuiSdkDe
             launchingOptions: pendingLaunchOptions
         )
         pendingLaunchOptions = nil
-        GeTuiSdk.registerRemoteNotification([.alert, .badge, .sound])
+        if firstStart {
+            GeTuiSdk.registerRemoteNotification([.alert, .badge, .sound])
+        }
         if let options = pendingSceneOptions {
             GeTuiSdk.handleSceneWillConnect(with: options)
             pendingSceneOptions = nil
         }
     }
 
+    func currentClientId() -> String? {
+        guard hasStartedPush else { return nil }
+        let cid = GeTuiSdk.clientId()
+        if !cid.isEmpty { registeredClientId = cid }
+        return registeredClientId
+    }
+
+    // 注册和重新上线时通知 Flutter，已成功的重复绑定由 Flutter 跳过。
+    func notifyClientId(_ clientId: String? = nil) {
+        guard hasStartedPush, let cid = clientId ?? currentClientId(), !cid.isEmpty else { return }
+        registeredClientId = cid
+        getChannel(type: .pushClientId)?.channel.invokeMethod("onClientId", arguments: cid)
+    }
+
     func handlePushScene(_ options: UIScene.ConnectionOptions) {
-        if pushStarted {
+        if hasStartedPush {
             GeTuiSdk.handleSceneWillConnect(with: options)
         } else if options.notificationResponse != nil {
             pendingSceneOptions = options

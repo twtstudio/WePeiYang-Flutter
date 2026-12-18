@@ -20,20 +20,22 @@ extension AppDelegate {
     // [ GTSDK回调 ] 已注册客户端
     @objc(GeTuiSdkDidRegisterClient:)
     func geTuiSdkDidRegisterClient(_ clientId: String) {
-        guard !clientId.isEmpty else { return }
         DispatchQueue.main.async {
-            self.registeredClientId = clientId
-            self.pendingClientIdResult?(clientId)
-            self.pendingClientIdResult = nil
+            self.notifyClientId(clientId)
         }
     }
     
     // [ GTSDK回调 ] 状态通知
+    @objc(GeTuiSDkDidNotifySdkState:)
     func geTuiSDkDidNotifySdkState(_ status: SdkStatus) {
-        print("[ GTSDK回调 ] 状态通知: \(status.description)")
+        guard status == .started else { return }
+        DispatchQueue.main.async {
+            self.notifyClientId()
+        }
     }
     
     // [ GTSDK回调 ] SDK错误反馈
+    @objc(GeTuiSdkDidOccurError:)
     func geTuiSdkDidOccurError(_ error: Error) {
         print("[ GTSDK回调 ] SDK错误反馈: \(error.localizedDescription)")
     }

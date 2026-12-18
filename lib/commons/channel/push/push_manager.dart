@@ -77,7 +77,7 @@ class PushManager extends ChangeNotifier {
   }
 
   // 在用户同意隐私协议后，开启个推
-  Future<void> initGeTuiSdk({ValueChanged<String>? onIosClientId}) async {
+  Future<void> initGeTuiSdk() async {
     if (Platform.isAndroid) {
       try {
         final result = await _pushChannel.invokeMethod<String>("initGeTuiSdk");
@@ -116,14 +116,56 @@ class PushManager extends ChangeNotifier {
         // TODO
       }
     } else if (Platform.isIOS) {
-      // 个推注册时由 iOS 处理系统授权，避免叠加应用内的提示框。
-      try {
-        final cid = await _pushChannel.invokeMethod<String>('initGeTuiSdk');
-        if (cid != null && cid.isNotEmpty) onIosClientId?.call(cid);
-      } on PlatformException catch (error) {
-        debugPrint('iOS 推送初始化失败：$error');
-      }
+      await initIosPush();
     }
+  }
+
+  AppLifecycleListener? _iosPushLifecycle;
+  int _iosCidRevision = 0;
+
+  Future<void> initIosPush() async {
+    final user = CommonPreferences.userNumber.value;
+    if (user.isEmpty || !_isCurrentUser(user)) return;
+    // 回到前台时先确认仍是该首页的账号，再让原生检查 SDK 状态。
+    _iosPushLifecycle?.dispose();
+    _iosPushLifecycle = AppLifecycleListener(onShow: () {
+      if (_isCurrentUser(user)) _refreshIosPush(user);
+    });
+
+    // 先监听再启动，避免遗漏注册回调。首页重建后只保留新账号的监听。
+    _iosCidChannel.setMethodCallHandler((call) async {
+      final cid = call.arguments;
+      if (call.method != 'onClientId' || cid is! String || cid.isEmpty) return;
+      _iosCidRevision++;
+      await updateCid(cid, iosUser: user);
+    });
+
+    await _refreshIosPush(user);
+  }
+
+  Future<void> _refreshIosPush(String user) async {
+    final revision = ++_iosCidRevision;
+    try {
+      final cid = await _pushChannel.invokeMethod<String>('initGeTuiSdk');
+      // 期间若已经收到新 CID 或切换了首页，丢弃迟到的查询结果。
+      if (revision == _iosCidRevision && cid != null && cid.isNotEmpty) {
+        await updateCid(cid, iosUser: user);
+      }
+    } on PlatformException catch (error) {
+      debugPrint('iOS 推送初始化失败：${error.code}');
+    } on MissingPluginException {
+      debugPrint('iOS 推送通道尚未就绪');
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_iosPushLifecycle != null) {
+      _iosPushLifecycle!.dispose();
+      _iosCidRevision++;
+      _iosCidChannel.setMethodCallHandler(null);
+    }
+    super.dispose();
   }
 
   // 首页会随换号重建。由应用级的 PushManager 保留最新一次待绑定请求。
@@ -273,3 +315,4 @@ class PushManager extends ChangeNotifier {
 }
 
 const _pushChannel = MethodChannel('com.twt.service/push');
+const _iosCidChannel = MethodChannel('com.twt.service/push_client_id');
