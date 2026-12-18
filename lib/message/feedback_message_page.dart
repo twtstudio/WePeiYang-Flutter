@@ -366,16 +366,23 @@ class _LikeMessagesListState extends State<LikeMessagesList>
     } else {
       child = ListView.builder(
         itemBuilder: (c, i) {
+          final item = items[i];
           return LikeMessageItem(
-            key: Key(items.length.toString()),
-            data: items[i],
+            key: ObjectKey(item),
+            data: item,
             onTapDown: () async {
+              /// 在内存中标记已读
+              if (item.isRead) return;
+              item.isRead = true;
               await MessageService.setLikeMessageRead(
-                  items[i].type == 0 ? items[i].post.id : items[i].floor.id,
-                  items[i].type, onSuccess: () {
-                items.removeAt(i);
+                  item.type == 0 ? item.post.id : item.floor.id,
+                  item.type, onSuccess: () {
+                if (!mounted) return;
+                /// 隐藏当前卡片的未读红点，同时不懂列表
+                setState(() {});
                 context.read<MessageProvider>().refreshFeedbackCount();
               }, onFailure: (e) {
+                item.isRead = false;
                 ToastProvider.error(e.error.toString());
               });
             },
@@ -448,11 +455,11 @@ class _LikeMessageItemState extends State<LikeMessageItem> {
           onResult: (result) {
             post = result;
             success = true;
-            setState(() {});
+            if (mounted) setState(() {});
           },
           onFailure: (e) {
             success = false;
-            setState(() {});
+            if (mounted) setState(() {});
           });
     });
   }
@@ -607,6 +614,7 @@ class _LikeMessageItemState extends State<LikeMessageItem> {
     }
 
     Widget messageWrapper = badges.Badge(
+      showBadge: !widget.data.isRead,
       position: badges.BadgePosition.topEnd(end: -2, top: -5),
       badgeContent: Padding(padding: EdgeInsets.all(1)),
       child: questionItem,
@@ -614,10 +622,12 @@ class _LikeMessageItemState extends State<LikeMessageItem> {
 
     return WButton(
       onPressed: () async {
-        await widget.onTapDown.call();
-
         ///点内部的帖子区域块跳转到帖子
         if (success ?? false) {
+          /// 帖子没加载不清除消息提醒
+          await widget.onTapDown.call();
+          if (!mounted) return;
+
           await Navigator.pushNamed(
             context,
             FeedbackRouter.detail,
