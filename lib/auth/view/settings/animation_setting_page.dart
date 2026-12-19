@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:we_pei_yang_flutter/commons/local/animation_provider.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
 
 import 'app_settings_widgets.dart';
 
@@ -57,15 +58,21 @@ class _AnimationSettingPageState extends State<AnimationSettingPage> {
               subtitle: speedLabel,
               trailing: SizedBox(
                 width: 152.w,
-                child: Slider(
-                  value: speedIndex.toDouble(),
-                  max: (speeds.length - 1).toDouble(),
-                  divisions: speeds.length - 1,
-                  label: speedLabel,
-                  semanticFormatterCallback: (value) =>
-                      speeds[value.round()].label,
-                  activeColor: WpyTheme.of(context).primary,
-                  onChanged: (value) => animation.speedIndex = value.round(),
+                child: MediaQuery(
+                  // Slider 气泡按全局坐标判断是否越界，分栏时也需要完整窗口尺寸
+                  data: MediaQuery.of(context).copyWith(
+                    size: AdaptiveViewport.of(context).window,
+                  ),
+                  child: Slider(
+                    value: speedIndex.toDouble(),
+                    max: (speeds.length - 1).toDouble(),
+                    divisions: speeds.length - 1,
+                    label: speedLabel,
+                    semanticFormatterCallback: (value) =>
+                        speeds[value.round()].label,
+                    activeColor: WpyTheme.of(context).primary,
+                    onChanged: (value) => animation.speedIndex = value.round(),
+                  ),
                 ),
               ),
             ),
