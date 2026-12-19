@@ -62,6 +62,65 @@ void main() {
     messenger.setMockMethodCallHandler(push, null);
   });
 
+  test('学号晚到：先初始化 SDK，只缓存最新 CID；恢复后不用切前台', () async {
+    CommonPreferences.userNumber.value = '';
+    final initial = Completer<String>();
+    var starts = 0;
+    messenger.setMockMethodCallHandler(push, (_) {
+      starts++;
+      return initial.future;
+    });
+    final starting = manager.initIosPush();
+    await notify('first');
+    await notify('latest');
+    initial.complete('stale');
+    await starting;
+    expect(starts, 1);
+    await manager.resumeIosCidBinding();
+    expect(requests, isEmpty);
+    expect(CommonPreferences.pushUser.value, isEmpty);
+
+    CommonPreferences.userNumber.value = 'A';
+    await manager.resumeIosCidBinding();
+    await manager.resumeIosCidBinding();
+    expect(starts, 1);
+    expect(requests, [('A', 'latest')]);
+    expect(CommonPreferences.pushCid.value, 'latest');
+  });
+
+  test('认证恢复早于 SDK 查询返回时，绑定随后返回的 CID', () async {
+    CommonPreferences.userNumber.value = '';
+    final initial = Completer<String>();
+    messenger.setMockMethodCallHandler(push, (_) => initial.future);
+    final starting = manager.initIosPush();
+    CommonPreferences.userNumber.value = 'A';
+    await manager.resumeIosCidBinding();
+    expect(requests, isEmpty);
+    initial.complete('device');
+    await starting;
+    expect(requests, [('A', 'device')]);
+  });
+
+  test('未登录不启动 SDK，也不会对退出后的补全事件上报', () async {
+    var starts = 0;
+    messenger.setMockMethodCallHandler(push, (_) async {
+      starts++;
+      return 'device';
+    });
+    CommonPreferences.userNumber.value = '';
+    CommonPreferences.isLogin.value = false;
+    await manager.initIosPush();
+    expect(starts, 0);
+    CommonPreferences.isLogin.value = true;
+    await manager.initIosPush();
+    expect(starts, 1);
+    CommonPreferences.isLogin.value = false;
+    CommonPreferences.userNumber.value = 'A';
+    await manager.resumeIosCidBinding();
+    await notify('late');
+    expect(requests, isEmpty);
+  });
+
   test('回前台补报失败的绑定，成功后不再重复上报', () async {
     var checks = 0;
     messenger.setMockMethodCallHandler(push, (_) async {

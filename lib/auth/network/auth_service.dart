@@ -26,6 +26,12 @@ class AuthDio extends DioAbstract {
   @override
   List<Interceptor> interceptors = [cookieCachedHandler()];
 
+  // Only tagged iOS CID requests pause; normal API failures retain their routing.
+  ({String user, String token})? _expiredIosCid;
+
+  bool _cidPaused(String user) =>
+      _expiredIosCid == (user: user, token: CommonPreferences.token.value);
+
   @override
   InterceptorsWrapper? get errorInterceptor =>
       InterceptorsWrapper(onRequest: (options, handler) {
@@ -33,6 +39,9 @@ class AuthDio extends DioAbstract {
         final cidUser = options.extra['iosCidUser'];
         if (cidUser != null && cidUser != CommonPreferences.userNumber.value) {
           return handler.reject(WpyDioException(error: '推送绑定账号已切换'));
+        }
+        if (cidUser is String && _cidPaused(cidUser)) {
+          return handler.reject(WpyDioException(error: '推送绑定等待重新登录'));
         }
         options.headers['token'] = CommonPreferences.token.value;
         return handler.next(options);
@@ -48,12 +57,19 @@ class AuthDio extends DioAbstract {
         final staleIosCid = cidUser != null &&
             (cidUser != CommonPreferences.userNumber.value ||
                 request.headers['token'] != CommonPreferences.token.value);
-        if (code == 40005 && !staleIosCid)
+        if (code == 40005 && !staleIosCid &&
+            (cidUser is! String || !_cidPaused(cidUser))) {
+          // Mark before navigating: a second response must not clear login input.
+          if (cidUser is String) {
+            _expiredIosCid = (user: cidUser, token: CommonPreferences.token.value);
+          }
           Navigator.pushNamedAndRemoveUntil(
             WePeiYangApp.navigatorState.currentContext!,
             AuthRouter.login,
-            (route) => false); // error = "登录过期，请重新登录"
-          
+            (route) => false,
+          );
+        }
+
         if (code == 0)
           return handler.next(response);
         else
@@ -456,6 +472,7 @@ class AuthService with AsyncTimer {
 
   /// iOS 在 PushManager 中串行绑定，其他平台保留原有去重策略。
   static Future<bool> updateCid(String cid, {String? iosUser}) async {
+    if (iosUser != null && authDio._cidPaused(iosUser)) return false;
     var success = false;
     Future<void> send() async {
       try {

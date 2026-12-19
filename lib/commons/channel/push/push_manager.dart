@@ -123,33 +123,59 @@ class PushManager extends ChangeNotifier {
   AppLifecycleListener? _iosPushLifecycle;
   int _iosCidRevision = 0;
 
+  String? _iosHomeUser;
+  String? _latestIosCid;
+
+  bool get _activeIosHome =>
+      _iosHomeUser != null &&
+      CommonPreferences.isLogin.value &&
+      (_iosHomeUser!.isEmpty ||
+          _iosHomeUser == CommonPreferences.userNumber.value);
+
   Future<void> initIosPush() async {
+    if (!CommonPreferences.isLogin.value) return;
     final user = CommonPreferences.userNumber.value;
-    if (user.isEmpty || !_isCurrentUser(user)) return;
-    // 回到前台时先确认仍是该首页的账号，再让原生检查 SDK 状态。
+    if (!_activeIosHome) _latestIosCid = null;
+    _iosHomeUser = user;
     _iosPushLifecycle?.dispose();
     _iosPushLifecycle = AppLifecycleListener(onShow: () {
-      if (_isCurrentUser(user)) _refreshIosPush(user);
+      if (_activeIosHome) _refreshIosPush();
     });
 
-    // 先监听再启动，避免遗漏注册回调。首页重建后只保留新账号的监听。
+    // SDK/监听不依赖学号；只有服务端绑定需要学号。
     _iosCidChannel.setMethodCallHandler((call) async {
       final cid = call.arguments;
       if (call.method != 'onClientId' || cid is! String || cid.isEmpty) return;
       _iosCidRevision++;
-      await updateCid(cid, iosUser: user);
+      await _acceptIosCid(cid);
     });
 
-    await _refreshIosPush(user);
+    await _refreshIosPush();
   }
 
-  Future<void> _refreshIosPush(String user) async {
+  Future<void> _acceptIosCid(String cid) async {
+    if (!_activeIosHome) return;
+    _latestIosCid = cid;
+    await resumeIosCidBinding();
+  }
+
+  // Startup password recovery can finish after Home has already mounted.
+  Future<void> resumeIosCidBinding() async {
+    if (!_activeIosHome) return;
+    final user = CommonPreferences.userNumber.value;
+    if (user.isEmpty) return;
+    _iosHomeUser = user;
+    final cid = _latestIosCid;
+    if (cid != null) await updateCid(cid, iosUser: user);
+  }
+
+  Future<void> _refreshIosPush() async {
     final revision = ++_iosCidRevision;
     try {
       final cid = await _pushChannel.invokeMethod<String>('initGeTuiSdk');
       // 期间若已经收到新 CID 或切换了首页，丢弃迟到的查询结果。
       if (revision == _iosCidRevision && cid != null && cid.isNotEmpty) {
-        await updateCid(cid, iosUser: user);
+        await _acceptIosCid(cid);
       }
     } on PlatformException catch (error) {
       debugPrint('iOS 推送初始化失败：${error.code}');
@@ -160,6 +186,8 @@ class PushManager extends ChangeNotifier {
 
   @override
   void dispose() {
+    _iosHomeUser = null;
+    _latestIosCid = null;
     if (_iosPushLifecycle != null) {
       _iosPushLifecycle!.dispose();
       _iosCidRevision++;

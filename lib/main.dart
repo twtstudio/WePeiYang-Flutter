@@ -305,7 +305,8 @@ class WePeiYangAppState extends State<WePeiYangApp>
       WbyFontLoader.initFonts();
       ToastProvider.init(baseContext);
       TextUtil.init(baseContext);
-      if (CommonPreferences.token.value != '') {
+      // iOS 要等本次隐私授权完成；其他平台仍在首帧刷新。
+      if (!Platform.isIOS && CommonPreferences.token.value != '') {
         LakeTokenManager().refreshToken();
       }
     });
@@ -622,7 +623,6 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _confirmIosPrivacy() async {
     while (mounted) {
-      var message = '你尚未同意隐私政策，推送和统计服务未开启。';
       try {
         if (await UmengCommonSdk.initIosIfAccepted()) return;
         final policy = await rootBundle.loadString('privacy/privacy_content.md');
@@ -632,21 +632,21 @@ class _SplashScreenState extends State<SplashScreen> {
           barrierDismissible: false,
           builder: (_) => PrivacyDialog(policy, confirmStartup: true),
         );
+        if (accepted == false) exit(0);
         if (accepted == true && await UmengCommonSdk.acceptIosPrivacy()) return;
       } on Exception catch (error, stack) {
         Log.e(error, stack, 'iOS privacy');
-        message = '无法确认隐私授权，请重试。';
       }
       if (!mounted) return;
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          content: Text(message),
+          content: const Text('无法确认隐私授权，请重试。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('重新阅读'),
+              child: const Text('重试'),
             ),
           ],
         ),
@@ -661,6 +661,9 @@ class _SplashScreenState extends State<SplashScreen> {
       _iosPrivacyConfirmed = true;
       // 避免登录页再次展示历史弹窗。此字段不作为 iOS 授权依据。
       CommonPreferences.firstPrivacy.value = false;
+      if (CommonPreferences.token.value != '') {
+        LakeTokenManager().refreshToken();
+      }
     }
     // 检查更新
     context.read<UpdateManager>().checkUpdate();
@@ -693,9 +696,18 @@ class _SplashScreenState extends State<SplashScreen> {
           if (CommonPreferences.account.value != '' &&
               CommonPreferences.password.value != '') {
             /// 如果存过账密，尝试用账密刷新token，无论成功与否均进入主页
+            // 自动登录回调可能晚于启动页销毁，先保留应用级的 iOS 推送管理器。
+            final iosPush =
+                Platform.isIOS && mounted ? context.read<PushManager>() : null;
             AuthService.pwLogin(CommonPreferences.account.value,
                 CommonPreferences.password.value,
-                onResult: (_) {}, onFailure: (_) {});
+                onResult: (_) {
+                  if (iosPush == null) return;
+                  unawaited(iosPush.resumeIosCidBinding().catchError((Object e) {
+                    debugPrint('iOS 推送补绑失败：${e.runtimeType}');
+                  }));
+                },
+                onFailure: (_) {});
           }
           _navigateHome();
         },
