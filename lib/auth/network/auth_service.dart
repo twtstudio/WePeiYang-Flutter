@@ -26,9 +26,23 @@ class AuthDio extends DioAbstract {
   @override
   List<Interceptor> interceptors = [cookieCachedHandler()];
 
+  // Only tagged iOS CID requests pause; normal API failures retain their routing.
+  ({String user, String token})? _expiredIosCid;
+
+  bool _cidPaused(String user) =>
+      _expiredIosCid == (user: user, token: CommonPreferences.token.value);
+
   @override
   InterceptorsWrapper? get errorInterceptor =>
       InterceptorsWrapper(onRequest: (options, handler) {
+        // 请求经过异步拦截器时可能已换号，不能带新账号的 token 发送旧绑定。
+        final cidUser = options.extra['iosCidUser'];
+        if (cidUser != null && cidUser != CommonPreferences.userNumber.value) {
+          return handler.reject(WpyDioException(error: '推送绑定账号已切换'));
+        }
+        if (cidUser is String && _cidPaused(cidUser)) {
+          return handler.reject(WpyDioException(error: '推送绑定等待重新登录'));
+        }
         options.headers['token'] = CommonPreferences.token.value;
         return handler.next(options);
       }, onResponse: (response, handler) {
@@ -37,12 +51,25 @@ class AuthDio extends DioAbstract {
         if (code != 0 && error == "")
           error = "发生未知错误，请重新尝试或联系管理员：错误码$code";
 
-        if (code == 40005)
+        // 同一账号重新登录后，旧 token 的 CID 响应也不能打断新会话。
+        final request = response.requestOptions;
+        final cidUser = request.extra['iosCidUser'];
+        final staleIosCid = cidUser != null &&
+            (cidUser != CommonPreferences.userNumber.value ||
+                request.headers['token'] != CommonPreferences.token.value);
+        if (code == 40005 && !staleIosCid &&
+            (cidUser is! String || !_cidPaused(cidUser))) {
+          // Mark before navigating: a second response must not clear login input.
+          if (cidUser is String) {
+            _expiredIosCid = (user: cidUser, token: CommonPreferences.token.value);
+          }
           Navigator.pushNamedAndRemoveUntil(
             WePeiYangApp.navigatorState.currentContext!,
             AuthRouter.login,
-            (route) => false); // error = "登录过期，请重新登录"
-          
+            (route) => false,
+          );
+        }
+
         if (code == 0)
           return handler.next(response);
         else
@@ -443,21 +470,30 @@ class AuthService with AsyncTimer {
     });
   }
 
-  /// 获取cid
-  static updateCid(String cid,
-      {required OnResult<String> onResult,
-      required OnFailure onFailure}) async {
-    AsyncTimer.runRepeatChecked('updateCid', () async {
+  /// iOS 在 PushManager 中串行绑定，其他平台保留原有去重策略。
+  static Future<bool> updateCid(String cid, {String? iosUser}) async {
+    if (iosUser != null && authDio._cidPaused(iosUser)) return false;
+    var success = false;
+    Future<void> send() async {
       try {
-        var res = await authDio.post("notification/cid",
+        await authDio.post("notification/cid",
             data: {'cid': cid},
-            options: Options(contentType: Headers.formUrlEncodedContentType));
-
-        onResult(res.data.toString());
-      } on DioException catch (e) {
-        onFailure(e);
+            options: Options(
+              contentType: Headers.formUrlEncodedContentType,
+              extra: {if (iosUser != null) 'iosCidUser': iosUser},
+            ));
+        success = true;
+      } on DioException {
+        debugPrint('CID 更新失败');
       }
-    });
+    }
+
+    if (iosUser != null) {
+      await send();
+    } else {
+      await AsyncTimer.runRepeatChecked('updateCid', send);
+    }
+    return success;
   }
 
   static Future<NAcidInfo> checkNuclearAcid() async {

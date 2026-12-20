@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:we_pei_yang_flutter/auth/network/auth_service.dart';
+import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/util/toast_provider.dart';
 
 import 'push_intent.dart';
@@ -12,7 +15,9 @@ import 'request_push_dialog.dart';
 export 'push_intent.dart';
 
 class PushManager extends ChangeNotifier {
-  PushManager() {
+  final Future<bool> Function(String cid, {String? iosUser}) _uploadCid;
+
+  PushManager([this._uploadCid = AuthService.updateCid]) {
     _pushChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'refreshPushPermission':
@@ -72,7 +77,6 @@ class PushManager extends ChangeNotifier {
   }
 
   // 在用户同意隐私协议后，开启个推
-  // TODO: iOS逻辑还可以完善
   Future<void> initGeTuiSdk() async {
     if (Platform.isAndroid) {
       try {
@@ -112,9 +116,129 @@ class PushManager extends ChangeNotifier {
         // TODO
       }
     } else if (Platform.isIOS) {
-      final canPush = await Permission.notification.isGranted;
-      if (!canPush) showRequestNotificationDialog();
+      await initIosPush();
     }
+  }
+
+  AppLifecycleListener? _iosPushLifecycle;
+  int _iosCidRevision = 0;
+
+  String? _iosHomeUser;
+  String? _latestIosCid;
+
+  bool get _activeIosHome =>
+      _iosHomeUser != null &&
+      CommonPreferences.isLogin.value &&
+      (_iosHomeUser!.isEmpty ||
+          _iosHomeUser == CommonPreferences.userNumber.value);
+
+  Future<void> initIosPush() async {
+    if (!CommonPreferences.isLogin.value) return;
+    final user = CommonPreferences.userNumber.value;
+    if (!_activeIosHome) _latestIosCid = null;
+    _iosHomeUser = user;
+    _iosPushLifecycle?.dispose();
+    _iosPushLifecycle = AppLifecycleListener(onShow: () {
+      if (_activeIosHome) _refreshIosPush();
+    });
+
+    // SDK/监听不依赖学号；只有服务端绑定需要学号。
+    _iosCidChannel.setMethodCallHandler((call) async {
+      final cid = call.arguments;
+      if (call.method != 'onClientId' || cid is! String || cid.isEmpty) return;
+      _iosCidRevision++;
+      await _acceptIosCid(cid);
+    });
+
+    await _refreshIosPush();
+  }
+
+  Future<void> _acceptIosCid(String cid) async {
+    if (!_activeIosHome) return;
+    _latestIosCid = cid;
+    await resumeIosCidBinding();
+  }
+
+  // Startup password recovery can finish after Home has already mounted.
+  Future<void> resumeIosCidBinding() async {
+    if (!_activeIosHome) return;
+    final user = CommonPreferences.userNumber.value;
+    if (user.isEmpty) return;
+    _iosHomeUser = user;
+    final cid = _latestIosCid;
+    if (cid != null) await updateCid(cid, iosUser: user);
+  }
+
+  Future<void> _refreshIosPush() async {
+    final revision = ++_iosCidRevision;
+    try {
+      final cid = await _pushChannel.invokeMethod<String>('initGeTuiSdk');
+      // 期间若已经收到新 CID 或切换了首页，丢弃迟到的查询结果。
+      if (revision == _iosCidRevision && cid != null && cid.isNotEmpty) {
+        await _acceptIosCid(cid);
+      }
+    } on PlatformException catch (error) {
+      debugPrint('iOS 推送初始化失败：${error.code}');
+    } on MissingPluginException {
+      debugPrint('iOS 推送通道尚未就绪');
+    }
+  }
+
+  @override
+  void dispose() {
+    _iosHomeUser = null;
+    _latestIosCid = null;
+    if (_iosPushLifecycle != null) {
+      _iosPushLifecycle!.dispose();
+      _iosCidRevision++;
+      _iosCidChannel.setMethodCallHandler(null);
+    }
+    super.dispose();
+  }
+
+  // 首页会随换号重建。由应用级的 PushManager 保留最新一次待绑定请求。
+  ({String user, String cid})? _pendingIosCid;
+  bool _bindingIosCid = false;
+
+  Future<void> updateCid(String cid, {String? iosUser}) async {
+    if (iosUser == null) return _uploadIfNeeded(cid);
+    if (cid.isEmpty || iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
+
+    _pendingIosCid = (user: iosUser, cid: cid);
+    if (_bindingIosCid) return;
+
+    _bindingIosCid = true;
+    try {
+      while (_pendingIosCid != null) {
+        final pending = _pendingIosCid!;
+        _pendingIosCid = null;
+        if (!_isCurrentUser(pending.user)) break;
+        await _uploadIfNeeded(pending.cid, iosUser: pending.user);
+      }
+    } finally {
+      _bindingIosCid = false;
+    }
+  }
+
+  bool _isCurrentUser(String user) =>
+      CommonPreferences.isLogin.value && CommonPreferences.userNumber.value == user;
+
+  Future<void> _uploadIfNeeded(String cid, {String? iosUser}) async {
+    final user = CommonPreferences.userNumber.value;
+    final now = DateTime.now();
+    final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
+        now.subtract(Duration(days: 3));
+    if (cid == CommonPreferences.pushCid.value &&
+        user == CommonPreferences.pushUser.value &&
+        now.difference(lastTime).inDays < 3) return;
+
+    // 请求发出后服务端绑定可能已改变，只有当前账号上报成功才能恢复缓存。
+    if (iosUser != null) CommonPreferences.pushUser.clear();
+    if (!await _uploadCid(cid, iosUser: iosUser)) return;
+    if (iosUser != null && !_isCurrentUser(iosUser)) return;
+    CommonPreferences.pushCid.value = cid;
+    CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
+    CommonPreferences.pushTime.value = DateFormat('yyyy-MM-dd').format(now);
   }
 
   // 在设置里，可以手动打开推送
@@ -219,3 +343,4 @@ class PushManager extends ChangeNotifier {
 }
 
 const _pushChannel = MethodChannel('com.twt.service/push');
+const _iosCidChannel = MethodChannel('com.twt.service/push_client_id');

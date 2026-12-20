@@ -9,9 +9,15 @@ import Flutter
 extension Channel {
     func pushSettingHandler() -> FlutterMethodCallHandler {
         return { call, result in
+            guard let app = UIApplication.shared.delegate as? AppDelegate else {
+                return result(nil)
+            }
             switch call.method {
+            case "initGeTuiSdk":
+                app.startPush()
+                result(app.currentClientId())
             case "getCid":
-                result(GeTuiSdk.clientId())
+                result(app.currentClientId())
             default:
                 result(FlutterMethodNotImplemented)
             }

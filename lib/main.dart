@@ -26,9 +26,11 @@ import 'auth/network/auth_service.dart';
 import 'auth/network/message_service.dart';
 import 'auth/network/splash_service.dart';
 import 'auth/view/message/message_router.dart';
+import 'auth/view/privacy/privacy_dialog.dart';
 import 'commons/channel/local_setting/local_setting.dart';
 import 'commons/channel/push/push_manager.dart';
 import 'commons/channel/remote_config/remote_config_manager.dart';
+import 'commons/channel/statistics/umeng_statistics.dart';
 import 'commons/environment/config.dart';
 import 'commons/local/animation_provider.dart';
 import 'commons/network/wpy_dio.dart';
@@ -166,6 +168,7 @@ void main() async {
 
 String _shortcutActionType = "";
 String _shortcutResumeActionType = "";
+bool _iosPrivacyConfirmed = false;
 
 String? _routeForShortcutAction(String actionType) {
   return switch (actionType) {
@@ -302,7 +305,8 @@ class WePeiYangAppState extends State<WePeiYangApp>
       WbyFontLoader.initFonts();
       ToastProvider.init(baseContext);
       TextUtil.init(baseContext);
-      if (CommonPreferences.token.value != '') {
+      // iOS 要等本次隐私授权完成；其他平台仍在首帧刷新。
+      if (!Platform.isIOS && CommonPreferences.token.value != '') {
         LakeTokenManager().refreshToken();
       }
     });
@@ -321,7 +325,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (Platform.isIOS) {
+      if (Platform.isIOS && _iosPrivacyConfirmed) {
         final shortcutRoute =
             _routeForShortcutAction(_shortcutResumeActionType);
         if (shortcutRoute != null) {
@@ -617,7 +621,50 @@ class _SplashScreenState extends State<SplashScreen> {
     return true;
   }
 
+  Future<void> _confirmIosPrivacy() async {
+    while (mounted) {
+      try {
+        if (await UmengCommonSdk.initIosIfAccepted()) return;
+        final policy = await rootBundle.loadString('privacy/privacy_content.md');
+        if (!mounted) return;
+        final accepted = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => PrivacyDialog(policy, confirmStartup: true),
+        );
+        if (accepted == false) exit(0);
+        if (accepted == true && await UmengCommonSdk.acceptIosPrivacy()) return;
+      } on Exception catch (error, stack) {
+        Log.e(error, stack, 'iOS privacy');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          content: const Text('无法确认隐私授权，请重试。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _appInitProcess() async {
+    if (Platform.isIOS) {
+      await _confirmIosPrivacy();
+      if (!mounted) return;
+      _iosPrivacyConfirmed = true;
+      // 避免登录页再次展示历史弹窗。此字段不作为 iOS 授权依据。
+      CommonPreferences.firstPrivacy.value = false;
+      if (CommonPreferences.token.value != '') {
+        LakeTokenManager().refreshToken();
+      }
+    }
     // 检查更新
     context.read<UpdateManager>().checkUpdate();
 
@@ -649,9 +696,18 @@ class _SplashScreenState extends State<SplashScreen> {
           if (CommonPreferences.account.value != '' &&
               CommonPreferences.password.value != '') {
             /// 如果存过账密，尝试用账密刷新token，无论成功与否均进入主页
+            // 自动登录回调可能晚于启动页销毁，先保留应用级的 iOS 推送管理器。
+            final iosPush =
+                Platform.isIOS && mounted ? context.read<PushManager>() : null;
             AuthService.pwLogin(CommonPreferences.account.value,
                 CommonPreferences.password.value,
-                onResult: (_) {}, onFailure: (_) {});
+                onResult: (_) {
+                  if (iosPush == null) return;
+                  unawaited(iosPush.resumeIosCidBinding().catchError((Object e) {
+                    debugPrint('iOS 推送补绑失败：${e.runtimeType}');
+                  }));
+                },
+                onFailure: (_) {});
           }
           _navigateHome();
         },
