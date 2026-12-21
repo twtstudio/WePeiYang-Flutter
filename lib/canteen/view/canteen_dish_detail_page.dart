@@ -4,17 +4,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/wpy_pic.dart';
 
 import '../network/canteen_dish_item.dart';
+import '../network/canteen_image_submission_item.dart';
 import '../network/canteen_review_item.dart';
 import '../network/canteen_service.dart';
 import 'canteen_catalog.dart';
+import 'canteen_content_controls.dart';
+import 'canteen_image_submission_dialog.dart';
+import 'canteen_my_image_submissions_page.dart';
 import 'canteen_personal_store.dart';
 import 'canteen_public_reviews.dart';
+import 'canteen_session_route.dart';
+import 'canteen_ui_helpers.dart';
 
 export 'canteen_catalog.dart' show CanteenDishReview;
 
@@ -43,6 +49,7 @@ class CanteenDishDetailPage extends StatefulWidget {
     this.setFavorite,
     this.initialInteraction,
     this.setReaction,
+    this.submitImages,
     this.imageUrl,
     this.counter,
     this.waitMinutes,
@@ -75,6 +82,8 @@ class CanteenDishDetailPage extends StatefulWidget {
   final CanteenDishInteraction? initialInteraction;
   final Future<CanteenDishInteraction> Function(CanteenDishReaction reaction)?
       setReaction;
+  final Future<List<CanteenImageSubmissionItem>> Function(List<String> keys)?
+      submitImages;
   final String? imageUrl;
   final String? counter;
   final int? waitMinutes;
@@ -87,7 +96,7 @@ class CanteenDishDetailPage extends StatefulWidget {
 }
 
 class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
-  final _preferences = SharedPreferencesAsync();
+  late final _preferences = SharedPreferencesAsync();
   late Future<bool> _favorite = widget.initialFavorite == null
       ? _loadFavorite()
       : Future.value(widget.initialFavorite!);
@@ -97,7 +106,10 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
   late int? _dislikeCount = widget.initialInteraction?.dislikeCount;
   bool _savingReaction = false;
   late Future<CanteenDishReview?> _myReview = _loadMyReview();
-  late Future<CanteenReviewItem?>? _ownReview = _loadOwnReview();
+  late Future<CanteenReviewItem?>? _ownReview =
+      widget.initialInteraction?.reviewStateKnown == true
+          ? null
+          : _loadOwnReview();
   CanteenReviewItem? _savedOwnReview;
   int? _deletedOwnReviewId;
   bool _editingReview = false;
@@ -105,8 +117,27 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
   bool _submittingReview = false;
   bool _reviewSubmitted = false;
   bool _openingOwnReview = false;
+  bool _openingImageSubmission = false;
   int _reviewVersion = 0;
   CanteenDishReview? _publishDraft;
+
+  @override
+  void didUpdateWidget(CanteenDishDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final interaction = widget.initialInteraction;
+    if (interaction != oldWidget.initialInteraction && interaction != null) {
+      if (!_savingReaction) {
+        if (interaction.reaction != null) _reaction = interaction.reaction;
+        if (interaction.likeCount != null) _likeCount = interaction.likeCount;
+        if (interaction.dislikeCount != null) {
+          _dislikeCount = interaction.dislikeCount;
+        }
+      }
+      if (!_savingFavorite && interaction.isFavorite != null) {
+        _favorite = Future.value(interaction.isFavorite!);
+      }
+    }
+  }
 
   bool get _canWriteLocalReview => kDebugMode && widget.isDemo;
   bool get _hasOwnReview => _reviewSubmitted || _knownOwnReviewId != null;
@@ -140,7 +171,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     request.then<void>((_) {}, onError: (Object error, StackTrace _) {
       if (load != null) {
         _logRequestFailure(
-            'CanteenFavorite', 'GET /api/v1/users/me/favorites', error);
+            'CanteenFavorite', 'GET /api/v1/dishes/{dishId}/my-state', error);
       }
     }).ignore();
     return request;
@@ -158,7 +189,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
       error is CanteenAuthorizationException || _requestErrorCode(error) == 401;
 
   void _showFavoriteMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    showCanteenToast(context, text, isError: true);
   }
 
   Future<void> _toggleFavorite(bool current) async {
@@ -233,7 +264,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
       final saved = await save(requested);
       if (!mounted) return;
       setState(() {
-        _reaction = saved.reaction ?? requested;
+        _reaction = saved.reaction;
         _likeCount = saved.likeCount ?? _likeCount;
         _dislikeCount = saved.dislikeCount ?? _dislikeCount;
       });
@@ -243,13 +274,52 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
           'CanteenReaction', 'PUT /api/v1/dishes/{dishId}/reaction', error);
       final needsLogin = error is CanteenAuthorizationException ||
           _requestErrorCode(error) == 401;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(needsLogin ? '请登录微北洋后操作' : '暂时无法确认操作结果，请重试'),
-        ),
+      showCanteenToast(
+        context,
+        needsLogin ? '请登录微北洋后操作' : '暂时无法确认操作结果，请重试',
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _savingReaction = false);
+    }
+  }
+
+  Future<void> _openImageSubmission() async {
+    final submit = widget.submitImages;
+    if (submit == null || _openingImageSubmission) return;
+    if (!CommonPreferences.isLogin.value) {
+      showCanteenToast(context, '请登录微北洋后再投稿图片', isError: true);
+      return;
+    }
+    _openingImageSubmission = true;
+    try {
+      final service = widget.replyService;
+      final count = await showCanteenDialog<int>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => CanteenImageSubmissionDialog(
+          dishName: widget.name,
+          submit: submit,
+          onCheckMySubmissions: service == null
+              ? null
+              : () {
+                  Navigator.of(context).push(
+                    CanteenPaneRoute<void>(
+                      builder: (_) =>
+                          CanteenMyImageSubmissionsPage(service: service),
+                    ),
+                  );
+                },
+        ),
+      );
+      if (!mounted || count == null || count < 1) return;
+      showCanteenToast(
+        context,
+        '已投稿 $count 张图片，审核通过后展示',
+        isSuccess: true,
+      );
+    } finally {
+      _openingImageSubmission = false;
     }
   }
 
@@ -280,6 +350,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
 
     return Wrap(
       spacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         button(
           CanteenDishReaction.like,
@@ -295,6 +366,12 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
           Icons.thumb_down,
           _dislikeCount,
         ),
+        if (widget.submitImages != null)
+          TextButton.icon(
+            onPressed: _openImageSubmission,
+            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            label: const Text('投稿菜品图'),
+          ),
       ],
     );
   }
@@ -308,7 +385,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     setState(() => _editingReview = true);
 
     try {
-      final review = await showModalBottomSheet<CanteenDishReview>(
+      final review = await showCanteenBottomSheet<CanteenDishReview>(
         context: context,
         isScrollControlled: true,
         builder: (_) => _ReviewEditor(initial: current),
@@ -326,9 +403,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
       }
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('保存评价失败，请重试')),
-        );
+        showCanteenToast(context, '保存评价失败，请重试', isError: true);
       }
     } finally {
       if (mounted) setState(() => _editingReview = false);
@@ -347,7 +422,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
 
     setState(() => _openingPublisher = true);
     try {
-      final draft = await showModalBottomSheet<CanteenDishReview>(
+      final draft = await showCanteenBottomSheet<CanteenDishReview>(
         context: context,
         isScrollControlled: true,
         builder: (_) => _ReviewEditor(
@@ -371,10 +446,10 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
         if (result.isEnabled) _reviewVersion++;
       });
       if (result.isEnabled) widget.refreshReviewStats?.call();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.isEnabled ? '评价已发布' : '评价已提交，暂未公开'),
-        ),
+      showCanteenToast(
+        context,
+        result.isEnabled ? '评价已发布' : '评价已提交，暂未公开',
+        isSuccess: true,
       );
     } catch (error) {
       if (!mounted) return;
@@ -383,14 +458,30 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
       final code = _requestErrorCode(error);
       final alreadyReviewed = code == 409;
       final shouldCheckSubmission =
-          error is! CanteenReviewAuthorizationException &&
-              (code == null || code >= 500);
+          !canteenRequestNotSent(error) && (code == null || code >= 500);
       if (alreadyReviewed || shouldCheckSubmission) {
         final lookup = _loadOwnReview();
         setState(() {
           _reviewSubmitted = alreadyReviewed;
           _ownReview = lookup;
         });
+        CanteenReviewItem? found;
+        try {
+          found = await lookup;
+        } catch (_) {
+          // Keep the draft when verification is also unavailable.
+        }
+        if (!mounted) return;
+        if (found != null) {
+          setState(() {
+            _savedOwnReview = found;
+            _reviewSubmitted = true;
+            _reviewVersion++;
+          });
+          widget.refreshReviewStats?.call();
+          showCanteenToast(context, '已查到你对这道菜的评价，可查看确认');
+          return;
+        }
       }
       final message = switch (code) {
         401 => '食堂登录已失效，请重新登录后提交',
@@ -400,11 +491,12 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
         429 => '操作过于频繁，请稍后再试',
         _ when error is CanteenReviewAuthorizationException =>
           '还没有食堂登录凭证，请登录后再试',
+        _ when error is CanteenCredentialException =>
+          '登录凭证获取失败，评价未提交，请检查网络后重试',
+        _ when canteenRequestNotSent(error) => '网络连接失败，评价未提交，请稍后重试',
         _ => '暂时无法确认是否发布成功，本页已保留评价内容',
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      showCanteenToast(context, message, isError: true);
     } finally {
       if (mounted) {
         setState(() {
@@ -507,22 +599,20 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
       await _showOwnReview(review);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('暂时无法读取我的评价，请稍后再试')),
-    );
+    showCanteenToast(context, '暂时无法读取我的评价，请稍后再试', isError: true);
   }
 
   Future<void> _showOwnReview(CanteenReviewItem review) async {
     if (_openingOwnReview) return;
     _openingOwnReview = true;
     try {
-      final accent = WpyTheme.of(context).get(WpyColorKey.linkBlue);
+      final accent = WpyTheme.of(context).get(WpyColorKey.primaryActionColor);
       final score = review.score;
       final content = review.content;
       final id = review.id ?? _knownOwnReviewId;
       final update = widget.updateReview;
       final remove = widget.deleteReview;
-      final edit = await showModalBottomSheet<bool>(
+      final edit = await showCanteenBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -544,6 +634,37 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
                   const SizedBox(height: 12),
                   Text(content),
                 ],
+                for (var i = 0; i < review.imageUrls.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: GestureDetector(
+                      onTap: () => openCanteenImageViewer(
+                        context,
+                        review.imageUrls,
+                        initialIndex: i,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: AspectRatio(
+                          aspectRatio: 4 / 3,
+                          child: Image.network(
+                            review.imageUrls[i],
+                            fit: BoxFit.contain,
+                            semanticLabel: '评价图片',
+                            errorBuilder: (_, error, stack) => Center(
+                              child: Text(
+                                '图片加载失败',
+                                style: TextStyle(
+                                  color: WpyTheme.of(context)
+                                      .get(WpyColorKey.secondaryTextColor),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (id != null &&
                     id > 0 &&
                     (update != null || remove != null)) ...[
@@ -578,7 +699,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
         return;
       }
 
-      final saved = await showModalBottomSheet<CanteenDishReview>(
+      final saved = await showCanteenBottomSheet<CanteenDishReview>(
         context: context,
         isScrollControlled: true,
         isDismissible: false,
@@ -594,9 +715,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
         ),
       );
       if (mounted && saved != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('评价已更新')),
-        );
+        showCanteenToast(context, '评价已更新', isSuccess: true);
       }
     } finally {
       _openingOwnReview = false;
@@ -608,7 +727,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     int reviewId,
     Future<void> Function(int) remove,
   ) async {
-    final deleted = await showDialog<bool>(
+    final deleted = await showCanteenDialog<bool>(
       context: sheetContext,
       barrierDismissible: false,
       builder: (_) => _DeleteReviewDialog(
@@ -617,9 +736,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     );
     if (!mounted || !sheetContext.mounted || deleted != true) return;
     Navigator.of(sheetContext).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('评价已删除')),
-    );
+    showCanteenToast(context, '评价已删除', isSuccess: true);
   }
 
   Future<String?> _deleteOwnReview(
@@ -693,7 +810,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     final cardColor = theme.get(WpyColorKey.secondaryBackgroundColor);
     final textColor = theme.get(WpyColorKey.basicTextColor);
     final secondaryText = theme.get(WpyColorKey.secondaryTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
     final uri = Uri.tryParse(widget.imageUrl?.trim() ?? '');
     final showPhoto = uri != null &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
@@ -756,16 +873,22 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
             padding: const EdgeInsets.all(16),
             children: [
               if (showPhoto) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => WpyPic(
-                        uri.toString(),
-                        width: constraints.maxWidth,
-                        height: constraints.maxHeight,
-                        fit: BoxFit.cover,
+                GestureDetector(
+                  onTap: () => openCanteenImageViewer(
+                    context,
+                    [uri.toString()],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => WpyPic(
+                          uri.toString(),
+                          width: constraints.maxWidth,
+                          height: constraints.maxHeight,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     ),
                   ),
@@ -826,7 +949,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
                   ],
                 ),
               ],
-              if (widget.setReaction != null) ...[
+              if (widget.setReaction != null || widget.submitImages != null) ...[
                 const SizedBox(height: 12),
                 _reactionActions(accent, secondaryText),
               ],
@@ -905,7 +1028,7 @@ class _CanteenDishDetailPageState extends State<CanteenDishDetailPage> {
     final textColor = theme.get(WpyColorKey.basicTextColor);
 
     Navigator.of(context).push(
-      PaneRoute<void>(
+      CanteenPaneRoute<void>(
         builder: (_) => Scaffold(
           backgroundColor: background,
           appBar: AppBar(
@@ -946,7 +1069,7 @@ class _ReviewCard extends StatelessWidget {
             const SizedBox(height: 4),
             CanteenReviewStars(
               score: review.stars.toDouble(),
-              color: theme.get(WpyColorKey.linkBlue),
+              color: theme.get(WpyColorKey.primaryActionColor),
             ),
             const SizedBox(height: 8),
             Text(review.content, style: TextStyle(color: textColor)),
@@ -1081,8 +1204,11 @@ class _ReviewEditorState extends State<_ReviewEditor> {
     final theme = WpyTheme.of(context);
     final maxLength = widget.publicReview ? canteenReviewContentLimit : 200;
     final content = _content.trim();
-    final tooLong = widget.publicReview && content.length > maxLength;
-    final canSave = !_saving && _stars > 0 && content.isNotEmpty && !tooLong;
+    final tooLong = widget.publicReview && content.runes.length > maxLength;
+    final canSave = !_saving &&
+        _stars > 0 &&
+        (widget.publicReview || content.isNotEmpty) &&
+        !tooLong;
     final editing = widget.saveEdit != null;
     final textColor = theme.get(WpyColorKey.basicTextColor);
 
@@ -1117,7 +1243,7 @@ class _ReviewEditorState extends State<_ReviewEditor> {
                             : () => setState(() => _stars = value),
                         icon: Icon(
                           value <= _stars ? Icons.star : Icons.star_border,
-                          color: theme.get(WpyColorKey.linkBlue),
+                          color: theme.get(WpyColorKey.primaryActionColor),
                         ),
                       ),
                   ],
@@ -1127,7 +1253,10 @@ class _ReviewEditorState extends State<_ReviewEditor> {
                   readOnly: _saving,
                   style: TextStyle(color: textColor),
                   decoration: InputDecoration(
-                    labelText: '说说这道菜',
+                    labelText: widget.publicReview ? '说说这道菜（选填）' : '说说这道菜',
+                    counterText: widget.publicReview
+                        ? '${_content.runes.length}/$maxLength'
+                        : null,
                     errorText: tooLong ? '评价正文超过长度限制' : null,
                     border: const OutlineInputBorder(),
                   ),

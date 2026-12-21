@@ -1,18 +1,23 @@
 import 'dart:async';
+import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 
 import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 
 import '../network/canteen_service.dart';
 import '../network/canteen_tag_item.dart';
 import 'canteen_catalog.dart';
+import 'canteen_daily_recommender.dart';
 import 'canteen_live_catalog.dart';
 import 'canteen_menu_page.dart';
+import 'canteen_my_wishes_page.dart';
 import 'canteen_profile_page.dart';
 import 'canteen_widgets.dart';
+import 'canteen_theme.dart';
+import 'canteen_ui_helpers.dart';
 import 'canteen_wish_page.dart';
+import 'canteen_session_route.dart';
 
 typedef _TagGroup = ({
   String name,
@@ -20,26 +25,53 @@ typedef _TagGroup = ({
   List<CanteenTagItem> tags,
 });
 
-class CanteenPage extends StatefulWidget {
+enum _DishSort {
+  rating('rating', '评分优先'),
+  priceAsc('price_asc', '价格从低到高'),
+  priceDesc('price_desc', '价格从高到低'),
+  latest('latest', '最新上新');
+
+  const _DishSort(this.wireValue, this.label);
+  final String wireValue;
+  final String label;
+}
+
+class CanteenPage extends StatelessWidget {
   const CanteenPage({super.key, this.service});
 
   final CanteenService? service;
 
   @override
-  State<CanteenPage> createState() => _CanteenPageState();
+  Widget build(BuildContext context) => CanteenTheme(
+        child: ValueListenableBuilder<int>(
+          valueListenable: CommonPreferences.accountSession,
+          builder: (_, session, __) =>
+              _CanteenHome(key: ValueKey(session), service: service),
+        ),
+      );
 }
 
-class _CanteenPageState extends State<CanteenPage> {
-  static const _titles = ['食堂', '菜品上新许愿', '我的'];
+class _CanteenHome extends StatefulWidget {
+  const _CanteenHome({super.key, this.service});
+  final CanteenService? service;
+
+  @override
+  State<_CanteenHome> createState() => _CanteenPageState();
+}
+
+class _CanteenPageState extends State<_CanteenHome> {
   static const _allPrices = RangeValues(0, 30);
 
   late final _service = widget.service ?? canteenService;
+  final _wishPageKey = GlobalKey<CanteenWishPageState>();
+  int _refreshTick = 0;
   late Future<List<CanteenVenue>> _venues = loadCanteenVenues(_service);
   late Future<List<_TagGroup>> _tagGroups = _loadTagGroups();
   final _selectedTagIds = <int>{};
   Timer? _searchDelay;
   var _query = '';
   var _venueId = '';
+  var _sort = _DishSort.rating;
   var _prices = _allPrices;
   var _appliedPrices = _allPrices;
   var _tabIndex = 0;
@@ -107,7 +139,7 @@ class _CanteenPageState extends State<CanteenPage> {
   Future<void> _openVenue(CanteenVenue venue, List<CanteenVenue> venues) async {
     FocusScope.of(context).unfocus();
     final tab = await Navigator.of(context).push<int>(
-      PaneRoute<int>(
+      CanteenPaneRoute<int>(
         builder: (_) => CanteenMenuPage(
           venues: venues,
           initialVenueId: venue.id,
@@ -116,6 +148,20 @@ class _CanteenPageState extends State<CanteenPage> {
       ),
     );
     if (mounted && tab != null) _selectTab(tab);
+  }
+
+  Future<void> _refreshHome() async {
+    final venues = loadCanteenVenues(_service);
+    setState(() {
+      _venues = venues;
+      _tagGroups = _loadTagGroups();
+      _refreshTick++;
+    });
+    try {
+      await venues;
+    } catch (_) {
+      // FutureBuilder displays the retry button when loading venues fails.
+    }
   }
 
   void _openDish(CanteenDish dish) {
@@ -129,16 +175,42 @@ class _CanteenPageState extends State<CanteenPage> {
     final background = theme.get(WpyColorKey.primaryBackgroundColor);
     final textColor = theme.get(WpyColorKey.basicTextColor);
     final showingWish = _tabIndex == 1;
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
 
     return Scaffold(
       backgroundColor: background,
-      appBar: AppBar(
-        backgroundColor:
-            showingWish ? CanteenWishPage.headerColor(theme) : background,
-        foregroundColor: showingWish ? Colors.white : textColor,
-        centerTitle: true,
-        title: Text(_titles[_tabIndex]),
-      ),
+      appBar: showingWish
+          ? AppBar(
+              backgroundColor: theme.get(WpyColorKey.primaryActionColor),
+              foregroundColor: onPrimary,
+              titleSpacing: 0,
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.stars_rounded, size: 22, color: onPrimary),
+                  const SizedBox(width: 6),
+                  const Text('菜品上新许愿'),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      CanteenPaneRoute<void>(
+                        builder: (_) => CanteenMyWishesPage(
+                          service: _service,
+                          onWishWithdrawn: () =>
+                              _wishPageKey.currentState?.refreshPublicWishes(),
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(foregroundColor: onPrimary),
+                  child: const Text('我的许愿'),
+                ),
+              ],
+            )
+          : null,
       body: IndexedStack(
         index: _tabIndex,
         sizing: StackFit.expand,
@@ -147,7 +219,11 @@ class _CanteenPageState extends State<CanteenPage> {
           TickerMode(
             enabled: showingWish,
             child: _hasOpenedWishTab
-                ? CanteenWishPage(service: _service)
+                ? CanteenWishPage(
+                    key: _wishPageKey,
+                    service: _service,
+                    showMyWishesButton: false,
+                  )
                 : const SizedBox.shrink(),
           ),
           CanteenProfilePage(
@@ -165,11 +241,15 @@ class _CanteenPageState extends State<CanteenPage> {
   }
 
   Widget _buildHome(WpyTheme theme, Color background, Color textColor) {
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
+    final tint = accent.withValues(alpha: .17);
+    final filterBackground = Color.alphaBlend(tint, background);
     final canteenId = int.tryParse(_venueId);
     final prices = _appliedPrices;
     final minPrice = prices.start == 0 ? null : (prices.start * 100).round();
-    final maxPrice = prices == _allPrices ? null : (prices.end * 100).round();
+    // 滑块右端停在最大值表示不限上限。
+    final maxPrice =
+        prices.end >= _allPrices.end ? null : (prices.end * 100).round();
     final query = _query;
     final tagIds = _selectedTagIds.toList()..sort();
     final hasFilters = canteenId != null ||
@@ -183,64 +263,91 @@ class _CanteenPageState extends State<CanteenPage> {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           stops: const [0, .48],
-          colors: [accent.withValues(alpha: .17), background],
+          colors: [tint, background],
         ),
       ),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: FutureBuilder<List<CanteenVenue>>(
-            future: _venues,
-            builder: (context, snapshot) {
-              final venues = snapshot.data ?? const <CanteenVenue>[];
-              return CanteenDishFeed(
-                request: (
-                  query,
-                  canteenId,
-                  minPrice,
-                  maxPrice,
-                  tagIds.join(',')
-                ),
-                loadPage: (page) => _service.searchDishes(
-                  query: query,
-                  canteenId: canteenId,
-                  tagIds: tagIds,
-                  minPriceCents: minPrice,
-                  maxPriceCents: maxPrice,
-                  page: page,
-                ),
-                toDish: (dish) => presentCanteenDish(dish),
-                onOpen: _openDish,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                header: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      onChanged: (value) {
-                        _searchDelay?.cancel();
-                        _searchDelay = Timer(
-                          const Duration(milliseconds: 350),
-                          () => _setQuery(value),
-                        );
-                      },
-                      onSubmitted: _setQuery,
-                      style: TextStyle(color: textColor),
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: '搜索菜品',
-                        prefixIcon: Icon(Icons.search, color: accent),
-                        filled: true,
-                        fillColor: background,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
+      child: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: FutureBuilder<List<CanteenVenue>>(
+              future: _venues,
+              builder: (context, snapshot) {
+                final venues = snapshot.data ?? const <CanteenVenue>[];
+                return RefreshIndicator(
+                  onRefresh: _refreshHome,
+                  child: CanteenDishFeed(
+                    request: (
+                      query,
+                      canteenId,
+                      minPrice,
+                      maxPrice,
+                      tagIds.join(','),
+                      _sort.wireValue,
+                      _refreshTick,
                     ),
+                  loadPage: (page) => _service.searchDishes(
+                    query: query,
+                    canteenId: canteenId,
+                    tagIds: tagIds,
+                    minPriceCents: minPrice,
+                    maxPriceCents: maxPrice,
+                    sort: _sort.wireValue,
+                    page: page,
+                  ),
+                  toDish: (dish) => presentCanteenDish(dish),
+                  onOpen: _openDish,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  header: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          if (Navigator.of(context).canPop())
+                            IconButton(
+                              tooltip: '返回',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                              onPressed: () => Navigator.of(context).maybePop(),
+                              icon: Icon(Icons.arrow_back, color: textColor),
+                            ),
+                          Expanded(
+                            child: TextField(
+                              onChanged: (value) {
+                                _searchDelay?.cancel();
+                                _searchDelay = Timer(
+                                  const Duration(milliseconds: 350),
+                                  () => _setQuery(value),
+                                );
+                              },
+                              onSubmitted: _setQuery,
+                              style: TextStyle(color: textColor),
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: '搜索菜品，发现今天的好味道',
+                                prefixIcon: Icon(Icons.search, color: accent),
+                                filled: true,
+                                fillColor: background,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(28),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 14),
                     if (snapshot.connectionState != ConnectionState.done)
-                      const LinearProgressIndicator()
+                      const CanteenLoadingIndicator(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                      )
                     else if (snapshot.hasError)
                       TextButton(
                         onPressed: () {
@@ -253,7 +360,8 @@ class _CanteenPageState extends State<CanteenPage> {
                     else if (venues.isEmpty)
                       const Center(child: Text('暂无开放食堂'))
                     else
-                      _venueCards(venues, background, textColor, accent),
+                      _venueCards(venues, background, textColor,
+                          canteenForeground(accent, background)),
                     if (query.isEmpty &&
                         minPrice == null &&
                         maxPrice == null &&
@@ -263,13 +371,18 @@ class _CanteenPageState extends State<CanteenPage> {
                         canteenId: canteenId,
                         onOpen: _openDish,
                       ),
-                    _filters(venues, hasFilters, background, accent),
+                    _filters(venues, hasFilters, background,
+                        canteenForeground(accent, filterBackground)),
+                    _discoverHeader(textColor, background,
+                        canteenForeground(accent, filterBackground)),
                   ],
+                ),
                 ),
               );
             },
           ),
         ),
+      ),
       ),
     );
   }
@@ -278,7 +391,7 @@ class _CanteenPageState extends State<CanteenPage> {
     List<CanteenVenue> venues,
     Color background,
     Color textColor,
-    Color accent,
+    Color labelColor,
   ) {
     return SizedBox(
       height: 60,
@@ -316,7 +429,7 @@ class _CanteenPageState extends State<CanteenPage> {
                             )),
                         if (venue.campus.isNotEmpty)
                           Text(venue.campus,
-                              style: TextStyle(color: accent, fontSize: 11)),
+                              style: TextStyle(color: labelColor, fontSize: 11)),
                       ],
                     ),
                   ],
@@ -329,12 +442,14 @@ class _CanteenPageState extends State<CanteenPage> {
     );
   }
 
-  Widget _tagFilters(Color accent) {
+  Widget _tagFilters(Color labelColor) {
     return FutureBuilder<List<_TagGroup>>(
       future: _tagGroups,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const LinearProgressIndicator();
+          return const CanteenLoadingIndicator(
+            padding: EdgeInsets.symmetric(vertical: 8),
+          );
         }
         if (snapshot.hasError) {
           return Align(
@@ -357,7 +472,7 @@ class _CanteenPageState extends State<CanteenPage> {
             child: Text(
               '暂无可筛选标签',
               style: TextStyle(
-                color: WpyTheme.of(context).get(WpyColorKey.secondaryTextColor),
+                color: labelColor,
               ),
             ),
           );
@@ -368,7 +483,7 @@ class _CanteenPageState extends State<CanteenPage> {
           children: [
             for (final group in groups) ...[
               const SizedBox(height: 8),
-              Text(group.name, style: TextStyle(color: accent)),
+              Text(group.name, style: TextStyle(color: labelColor)),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -397,11 +512,52 @@ class _CanteenPageState extends State<CanteenPage> {
     );
   }
 
+  Widget _discoverHeader(Color textColor, Color background, Color labelColor) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '发现美味',
+              style: TextStyle(
+                color: textColor,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<_DishSort>(
+              key: const ValueKey('canteen-dish-sort'),
+              value: _sort,
+              isDense: true,
+              dropdownColor: background,
+              style: TextStyle(color: labelColor, fontSize: 13),
+              iconEnabledColor: labelColor,
+              items: [
+                for (final option in _DishSort.values)
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(option.label),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null || value == _sort) return;
+                setState(() => _sort = value);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _filters(
     List<CanteenVenue> venues,
     bool hasFilters,
     Color background,
-    Color accent,
+    Color labelColor,
   ) {
     final lower = _prices.start.round();
     final upper = _prices.end.round();
@@ -410,9 +566,16 @@ class _CanteenPageState extends State<CanteenPage> {
       children: [
         Row(
           children: [
-            const Expanded(
-              child:
-                  Text('筛选菜品', style: TextStyle(fontWeight: FontWeight.bold)),
+            Icon(Icons.filter_alt_outlined, size: 18, color: labelColor),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                '筛选标签',
+                style: TextStyle(
+                  color: labelColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
             if (hasFilters)
               TextButton(
@@ -448,10 +611,14 @@ class _CanteenPageState extends State<CanteenPage> {
             ],
             onChanged: (value) => setState(() => _venueId = value ?? ''),
           ),
-          _tagFilters(accent),
+          _tagFilters(labelColor),
           Text(
-            _prices == _allPrices ? '价格不限' : '价格 $lower–$upper 元',
-            style: TextStyle(color: accent),
+            _prices == _allPrices
+                ? '价格不限'
+                : upper >= _allPrices.end
+                    ? '价格 $lower 元以上'
+                    : '价格 $lower–$upper 元',
+            style: TextStyle(color: labelColor),
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -461,7 +628,10 @@ class _CanteenPageState extends State<CanteenPage> {
                 max: _allPrices.end,
                 divisions: _allPrices.end.toInt(),
                 values: _prices,
-                labels: RangeLabels('$lower 元', '$upper 元'),
+                labels: RangeLabels(
+                  '$lower 元',
+                  upper >= _allPrices.end ? '不限' : '$upper 元',
+                ),
                 onChanged: (values) => setState(() => _prices = values),
                 onChangeEnd: (values) =>
                     setState(() => _appliedPrices = values),
@@ -492,15 +662,29 @@ class _HomeRecommendations extends StatefulWidget {
 class _HomeRecommendationsState extends State<_HomeRecommendations> {
   late Future<CanteenDish?> _recommendation = _load();
 
+  @override
+  void initState() {
+    super.initState();
+    canteenRatingsRevision.addListener(_reload);
+  }
+
+  void _reload() {
+    setState(() {
+      _recommendation = _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    canteenRatingsRevision.removeListener(_reload);
+    super.dispose();
+  }
+
   Future<CanteenDish?> _load() async {
-    final items = await widget.service.fetchRecommendations(
+    final item = await CanteenDailyRecommender(widget.service).recommend(
       canteenId: widget.canteenId,
-      limit: 3,
     );
-    for (final item in items) {
-      if (item.isAvailable != false) return presentCanteenDish(item);
-    }
-    return null;
+    return item == null ? null : presentCanteenDish(item);
   }
 
   @override
@@ -518,7 +702,9 @@ class _HomeRecommendationsState extends State<_HomeRecommendations> {
       future: _recommendation,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const LinearProgressIndicator();
+          return const CanteenLoadingIndicator(
+            padding: EdgeInsets.symmetric(vertical: 12),
+          );
         }
         if (snapshot.hasError) {
           return TextButton(
@@ -533,20 +719,13 @@ class _HomeRecommendationsState extends State<_HomeRecommendations> {
 
         final dish = snapshot.data;
         if (dish == null) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 12, bottom: 8),
-              child:
-                  Text('每日推荐', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            CanteenDishCard(
-              dish: dish,
-              featured: true,
-              onTap: () => widget.onOpen(dish),
-            ),
-          ],
+        return Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: CanteenDishCard(
+            dish: dish,
+            featured: true,
+            onTap: () => widget.onOpen(dish),
+          ),
         );
       },
     );

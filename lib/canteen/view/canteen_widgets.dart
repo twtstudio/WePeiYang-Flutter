@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/wpy_pic.dart';
 
 import '../network/canteen_dish_item.dart';
@@ -13,6 +12,11 @@ import 'canteen_catalog.dart';
 import 'canteen_dish_detail_page.dart';
 import 'canteen_live_catalog.dart';
 import 'canteen_personal_store.dart';
+import 'canteen_session_route.dart';
+import 'canteen_theme.dart';
+import 'canteen_ui_helpers.dart';
+
+final canteenRatingsRevision = ValueNotifier<int>(0);
 
 Future<Map<String, double>> readCanteenRatings(
     Iterable<CanteenDish> dishes) async {
@@ -48,7 +52,7 @@ Future<void> openCanteenDish(
   final dishService = service ?? canteenService;
   Future<bool>? recording;
   final navigation = Navigator.of(context).push(
-    PaneRoute<void>(
+    CanteenPaneRoute<void>(
       builder: (_) => dish.isDemo
           ? _detailPage(dish)
           : _RemoteDishDetail(
@@ -167,6 +171,9 @@ Widget _detailPage(
     setReaction: service != null && remoteId != null
         ? (reaction) => service.setDishReaction(remoteId, reaction)
         : null,
+    submitImages: service != null && remoteId != null
+        ? (keys) => service.submitDishImages(remoteId, keys)
+        : null,
     loadFavorite: service != null && remoteId != null
         ? () => service.isDishFavorite(remoteId)
         : null,
@@ -242,6 +249,7 @@ class _RemoteDishDetailState extends State<_RemoteDishDetail> {
             initialFavorite: widget.initialFavorite,
             onFavoriteChanged: widget.onFavoriteChanged,
             refreshReviewStats: () {
+              canteenRatingsRevision.value++;
               setState(() {
                 _dish = _load().catchError((Object _) => detail);
               });
@@ -282,26 +290,30 @@ class CanteenNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = WpyTheme.of(context);
+    final background = theme.get(WpyColorKey.primaryBackgroundColor);
+    final indicator = theme.get(WpyColorKey.primaryActionColor).withValues(alpha: .16);
+    final selectedIcon = canteenForeground(theme.get(WpyColorKey.basicTextColor),
+        Color.alphaBlend(indicator, background));
     return NavigationBar(
       height: 64,
-      backgroundColor: theme.get(WpyColorKey.primaryBackgroundColor),
-      indicatorColor: theme.get(WpyColorKey.linkBlue).withValues(alpha: .16),
+      backgroundColor: background,
+      indicatorColor: indicator,
       selectedIndex: index,
       onDestinationSelected: onSelected,
-      destinations: const [
+      destinations: [
         NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
+          icon: const Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home, color: selectedIcon),
           label: '首页',
         ),
         NavigationDestination(
-          icon: Icon(Icons.lightbulb_outline),
-          selectedIcon: Icon(Icons.lightbulb),
+          icon: const Icon(Icons.room_service_outlined),
+          selectedIcon: Icon(Icons.room_service, color: selectedIcon),
           label: '许愿',
         ),
         NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person),
+          icon: const Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person, color: selectedIcon),
           label: '我的',
         ),
       ],
@@ -316,7 +328,7 @@ class DishPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = WpyTheme.of(context).get(WpyColorKey.linkBlue);
+    final accent = WpyTheme.of(context).get(WpyColorKey.primaryActionColor);
     final uri = Uri.tryParse(imageUrl?.trim() ?? '');
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -359,12 +371,15 @@ class CanteenDishCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = WpyTheme.of(context);
     final textColor = theme.get(WpyColorKey.basicTextColor);
-    final secondary = theme.get(WpyColorKey.secondaryTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final background = theme.get(WpyColorKey.primaryBackgroundColor);
+    final secondary = canteenForeground(
+        theme.get(WpyColorKey.secondaryTextColor), background);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
+    final labelColor = canteenForeground(accent, background);
     final displayedRating = rating ?? dish.rating;
 
     return Card(
-      color: theme.get(WpyColorKey.primaryBackgroundColor),
+      color: background,
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       elevation: 1,
@@ -388,6 +403,18 @@ class CanteenDishCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (featured)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              '今日推荐',
+                              style: TextStyle(
+                                color: labelColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         Text(
                           dish.name,
                           style: TextStyle(
@@ -398,7 +425,7 @@ class CanteenDishCard extends StatelessWidget {
                         ),
                         if (displayedRating != null)
                           Text('★ ${displayedRating.toStringAsFixed(1)}',
-                              style: TextStyle(color: accent)),
+                              style: TextStyle(color: labelColor)),
                         if (dish.tags.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
@@ -422,7 +449,7 @@ class CanteenDishCard extends StatelessWidget {
                                       child: Text(
                                         tag,
                                         style: TextStyle(
-                                          color: accent,
+                                          color: labelColor,
                                           fontSize: 10,
                                         ),
                                       ),
@@ -486,7 +513,7 @@ class CanteenPersonalScaffold extends StatelessWidget {
     final theme = WpyTheme.of(context);
     final background = theme.get(WpyColorKey.primaryBackgroundColor);
     final textColor = theme.get(WpyColorKey.basicTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
 
     return Scaffold(
       backgroundColor: background,
@@ -559,6 +586,23 @@ class _CanteenDishFeedState extends State<CanteenDishFeed> {
   @override
   void initState() {
     super.initState();
+    canteenRatingsRevision.addListener(_reload);
+    _loadNext();
+  }
+
+  @override
+  void dispose() {
+    canteenRatingsRevision.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() {
+    _generation++;
+    _nextPage = 1;
+    _hasNextPage = true;
+    _loading = false;
+    _dishes.clear();
+    _dishIds.clear();
     _loadNext();
   }
 
@@ -566,13 +610,7 @@ class _CanteenDishFeedState extends State<CanteenDishFeed> {
   void didUpdateWidget(CanteenDishFeed oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.request != widget.request) {
-      _generation++;
-      _nextPage = 1;
-      _loading = false;
-      _hasNextPage = true;
-      _dishes.clear();
-      _dishIds.clear();
-      _loadNext();
+      _reload();
     }
   }
 
@@ -609,10 +647,7 @@ class _CanteenDishFeedState extends State<CanteenDishFeed> {
 
   Widget _footer() {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(),
-      );
+      return const CanteenLoadingIndicator();
     }
     if (_failed) {
       return TextButton(
@@ -636,22 +671,29 @@ class _CanteenDishFeedState extends State<CanteenDishFeed> {
   Widget build(BuildContext context) {
     final header = widget.header;
     final headerCount = header == null ? 0 : 1;
-    return ListView.builder(
-      primary: false,
-      padding: widget.padding,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: headerCount + _dishes.length + 1,
-      itemBuilder: (context, index) {
-        if (header != null && index == 0) return header;
-        final dishIndex = index - headerCount;
-        if (dishIndex == _dishes.length) return _footer();
-        final dish = _dishes[dishIndex];
-        return CanteenDishCard(
-          key: ValueKey('dish-' + dish.id),
-          dish: dish,
-          onTap: () => widget.onOpen(dish),
-        );
-      },
+    return CanteenInfiniteScroll(
+      hasMore: _hasNextPage,
+      loading: _loading,
+      hasError: _failed,
+      onLoadMore: _loadNext,
+      child: ListView.builder(
+        primary: false,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: widget.padding,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        itemCount: headerCount + _dishes.length + 1,
+        itemBuilder: (context, index) {
+          if (header != null && index == 0) return header;
+          final dishIndex = index - headerCount;
+          if (dishIndex == _dishes.length) return _footer();
+          final dish = _dishes[dishIndex];
+          return CanteenDishCard(
+            key: ValueKey('dish-' + dish.id),
+            dish: dish,
+            onTap: () => widget.onOpen(dish),
+          );
+        },
+      ),
     );
   }
 }

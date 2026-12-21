@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 
 import '../network/canteen_content_actions.dart';
 import '../network/canteen_reply_item.dart';
 import '../network/canteen_service.dart';
 import 'canteen_content_controls.dart';
 import 'canteen_reply_editor.dart';
+import 'canteen_session_route.dart';
+import 'canteen_ui_helpers.dart';
 
 class CanteenReviewReplies extends StatefulWidget {
   const CanteenReviewReplies({
@@ -19,6 +20,7 @@ class CanteenReviewReplies extends StatefulWidget {
     this.rootReplyId,
     this.account,
     this.onChanged,
+    this.readOnly = false,
   });
 
   final int reviewId;
@@ -27,6 +29,7 @@ class CanteenReviewReplies extends StatefulWidget {
   final int? rootReplyId;
   final Future<CanteenAccount?>? account;
   final VoidCallback? onChanged;
+  final bool readOnly;
 
   @override
   State<CanteenReviewReplies> createState() => _CanteenReviewRepliesState();
@@ -139,8 +142,15 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
   }
 
   void _notify(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    final isSuccess = message == '回复已删除' ||
+        message == '回复已发布' ||
+        message == '回复已更新';
+    showCanteenToast(
+      context,
+      message,
+      isSuccess: isSuccess,
+      isError: !isSuccess,
+    );
   }
 
   bool _requireLogin() {
@@ -158,12 +168,30 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
       return;
     }
     final editingId = editing?.id;
+    var checked = false;
     CanteenReplyItem? updated;
-    final saved = await showDialog<bool>(
+    final saved = await showCanteenDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CanteenReplyEditor(
         initial: editing,
+        onCheck: () {
+          checked = true;
+          final rootId =
+              widget.rootReplyId ?? parent?.rootReplyId ?? parent?.id;
+          Navigator.of(context).push(CanteenPaneRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('核对回复')),
+              body: CanteenReviewReplies(
+                reviewId: widget.reviewId,
+                rootReplyId: rootId,
+                service: widget.service,
+                header: const SizedBox.shrink(),
+                readOnly: true,
+              ),
+            ),
+          ));
+        },
         replyTo: parent?.authorNickname,
         submit: (content, images) async {
           if (editingId == null) {
@@ -180,7 +208,14 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
         },
       ),
     );
-    if (!mounted || saved != true) return;
+    if (!mounted) return;
+    if (saved != true) {
+      if (checked) {
+        widget.onChanged?.call();
+        await _loadNext(refresh: true);
+      }
+      return;
+    }
     if (updated case final reply?) {
       final index = _replies.indexWhere((item) => item.id == editingId);
       if (index >= 0) {
@@ -200,7 +235,7 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
 
   Future<void> _deleteReply(CanteenReplyItem reply, int id) async {
     if (_deleting || !_requireLogin()) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showCanteenDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除回复'),
@@ -252,7 +287,7 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
   Future<void> _openThread(CanteenReplyItem root, int rootId) async {
     var changed = false;
     await Navigator.of(context).push(
-      PaneRoute<void>(
+      CanteenPaneRoute<void>(
         builder: (context) {
           final theme = WpyTheme.of(context);
           final background = theme.get(WpyColorKey.primaryBackgroundColor);
@@ -277,7 +312,10 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
         },
       ),
     );
-    if (mounted && changed) await _loadNext(refresh: true);
+    if (mounted && changed) {
+      widget.onChanged?.call();
+      await _loadNext(refresh: true);
+    }
   }
 
   Widget _buildReply(CanteenReplyItem reply, int? ownerUid) {
@@ -288,14 +326,15 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
             .where((child) => _canShow(child, id))
             .toList(growable: false)
         : const <CanteenReplyItem>[];
-    final interactive = id != null && !reply.isTombstone;
+    final interactive = !widget.readOnly && id != null && !reply.isTombstone;
     final owned =
         interactive && ownerUid != null && reply.authorUid == ownerUid;
     return _ReplyCard(
       key: id == null ? null : ValueKey(id),
       reply: reply,
       previews: previews,
-      onOpenThread: isRoot &&
+      onOpenThread: !widget.readOnly &&
+              isRoot &&
               id != null &&
               (previews.isNotEmpty || (reply.childReplyCount ?? 0) > 0)
           ? () => _openThread(reply, id)
@@ -307,6 +346,7 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 CanteenContentControls(
+                  key: ValueKey((id, _generation)),
                   service: widget.service,
                   target: CanteenContentTarget.reply,
                   targetId: id,
@@ -335,10 +375,7 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
 
   Widget _footer(Color secondary) {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(semanticsLabel: '正在加载回复'),
-      );
+      return const CanteenLoadingIndicator(semanticsLabel: '正在加载回复');
     }
     if (_failed || _hasMore) {
       return Center(
@@ -367,7 +404,12 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
         constraints: const BoxConstraints(maxWidth: 720),
         child: FutureBuilder<CanteenAccount?>(
           future: _account,
-          builder: (context, account) => ListView.builder(
+          builder: (context, account) => CanteenInfiniteScroll(
+            hasMore: _hasMore,
+            loading: _loading,
+            hasError: _failed,
+            onLoadMore: _loadNext,
+            child: ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: _replies.length + 2,
             itemBuilder: (context, index) {
@@ -387,12 +429,13 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               )),
-                          TextButton.icon(
-                            onPressed: _editOrReply,
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: Text(
-                                widget.rootReplyId == null ? '写回复' : '回复此楼'),
-                          ),
+                          if (!widget.readOnly)
+                            TextButton.icon(
+                              onPressed: _editOrReply,
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              label: Text(
+                                  widget.rootReplyId == null ? '写回复' : '回复此楼'),
+                            ),
                         ],
                       ),
                     ),
@@ -402,6 +445,7 @@ class _CanteenReviewRepliesState extends State<CanteenReviewReplies> {
               if (index == _replies.length + 1) return _footer(secondary);
               return _buildReply(_replies[index - 1], account.data?.uid);
             },
+          ),
           ),
         ),
       ),
@@ -523,20 +567,27 @@ class _ReplyContent extends StatelessWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final url in reply.imageUrls)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Image.network(
-                      url,
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.cover,
-                      semanticLabel: '回复图片',
-                      errorBuilder: (_, error, stackTrace) =>
-                          const SizedBox.square(
-                        dimension: 80,
-                        child: Icon(Icons.broken_image_outlined,
-                            semanticLabel: '图片加载失败'),
+                for (var i = 0; i < reply.imageUrls.length; i++)
+                  GestureDetector(
+                    onTap: () => openCanteenImageViewer(
+                      context,
+                      reply.imageUrls,
+                      initialIndex: i,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.network(
+                        reply.imageUrls[i],
+                        width: 80,
+                        height: 80,
+                        fit: BoxFit.cover,
+                        semanticLabel: '回复图片',
+                        errorBuilder: (_, error, stackTrace) =>
+                            const SizedBox.square(
+                          dimension: 80,
+                          child: Icon(Icons.broken_image_outlined,
+                              semanticLabel: '图片加载失败'),
+                        ),
                       ),
                     ),
                   ),

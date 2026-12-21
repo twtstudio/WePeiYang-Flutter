@@ -17,8 +17,10 @@ class CanteenDishInteraction {
     this.isFavorite,
     this.reaction,
     this.reviewId,
+    this.reviewStateKnown = false,
     this.likeCount,
     this.dislikeCount,
+    this.favoriteCount,
   });
 
   factory CanteenDishInteraction.fromJson(
@@ -31,19 +33,25 @@ class CanteenDishInteraction {
     final favorite = state?['is_favorite'];
     final reviewId = state?['review_id'];
     return CanteenDishInteraction(
+      reviewStateKnown: state != null &&
+          state.containsKey('review_id') &&
+          (reviewId == null || (reviewId is int && reviewId > 0)),
       reviewId: reviewId is int && reviewId > 0 ? reviewId : null,
       isFavorite: favorite is bool ? favorite : null,
       reaction: CanteenDishReaction.fromJson(state?['reaction']),
       likeCount: CanteenDishItem._statistic<int>(json, 'like_count'),
       dislikeCount: CanteenDishItem._statistic<int>(json, 'dislike_count'),
+      favoriteCount: CanteenDishItem._statistic<int>(json, 'favorite_count'),
     );
   }
 
   final bool? isFavorite;
   final CanteenDishReaction? reaction;
   final int? reviewId;
+  final bool reviewStateKnown;
   final int? likeCount;
   final int? dislikeCount;
+  final int? favoriteCount;
 }
 
 class CanteenDishItem {
@@ -70,6 +78,7 @@ class CanteenDishItem {
         tags = _readTags(json['tags']),
         rating = _statistic<num>(json, 'rating_average')?.toDouble(),
         ratingCount = _statistic<int>(json, 'rating_count'),
+        goodReviewCount = _readGoodReviewCount(json['rating_distribution']),
         interaction = CanteenDishInteraction.fromJson(
           json,
           includeMyState: includeMyState,
@@ -124,6 +133,7 @@ class CanteenDishItem {
   final List<String> tags;
   final double? rating;
   final int? ratingCount;
+  final int goodReviewCount;
   final CanteenDishInteraction interaction;
   final bool? isAvailable;
 
@@ -143,6 +153,16 @@ class CanteenDishItem {
     final value =
         statistics is Map<String, Object?> ? statistics[key] : json[key];
     return value is T ? value : null;
+  }
+
+  static int _readGoodReviewCount(Object? value) {
+    if (value is! Map<String, Object?>) return 0;
+    int readStar(String key) => switch (value[key]) {
+          int count when count > 0 => count,
+          num count when count > 0 => count.toInt(),
+          _ => 0,
+        };
+    return readStar('4') + readStar('5');
   }
 
   static List<String> _readTags(Object? value) {

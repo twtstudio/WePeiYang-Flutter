@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'canteen_content_actions.dart';
 import 'canteen_content_fields.dart';
 import 'canteen_dish_item.dart';
+import 'canteen_image_submission_item.dart';
 import 'canteen_reply_item.dart';
 import 'canteen_review_item.dart';
 import 'canteen_tag_item.dart';
@@ -71,6 +72,16 @@ class CanteenAuthorizationException implements Exception {
 }
 
 typedef CanteenReviewAuthorizationException = CanteenAuthorizationException;
+
+/// 获取食堂登录凭证失败（如换取湖底 token 时断网），请求尚未发出。
+class CanteenCredentialException implements Exception {
+  const CanteenCredentialException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => '食堂登录凭证获取失败：$cause';
+}
 
 const canteenWishTitleLimit = 50;
 const canteenWishDescriptionLimit = 300;
@@ -245,7 +256,13 @@ class CanteenService {
     int page = 1,
     int pageSize = 20,
   }) {
-    return _fetchFavoritesPage(page, pageSize);
+    return _fetchMyCollection(
+      '/api/v1/users/me/favorites',
+      page: page,
+      pageSize: pageSize,
+      label: '我的收藏',
+      decode: CanteenDishItem.fromFavoriteJson,
+    );
   }
 
   Future<({List<CanteenDishItem> items, bool hasMore})> fetchMyBrowseHistory({
@@ -305,12 +322,9 @@ class CanteenService {
   }
 
   Future<bool> isDishFavorite(int dishId) async {
-    final options = await _authenticatedOptions();
-    for (var page = 1;; page++) {
-      final result = await _fetchFavoritesPage(page, 50, options: options);
-      if (result.items.any((item) => item.id == dishId)) return true;
-      if (!result.hasMore) return false;
-    }
+    final state = await fetchMyDishState(dishId);
+    if (state['is_favorite'] case final bool saved) return saved;
+    throw const FormatException('收藏接口返回了无效的收藏状态');
   }
 
   Future<bool> setDishFavorite(int dishId, bool isFavorite) async {
@@ -320,30 +334,9 @@ class CanteenService {
       options:
           await _authenticatedOptions(contentType: Headers.jsonContentType),
     );
-    final data = _readResponseData(
-      response.data,
-      httpStatus: response.statusCode,
-    );
-    final state = data == null ? null : _readObject(data)['my_state'];
-    final saved = state == null ? null : _readObject(state)['is_favorite'];
-    if (saved is bool) return saved;
-    if (saved == null) return isFavorite;
-    throw const FormatException('收藏接口返回了无效的收藏状态');
-  }
-
-  Future<({List<CanteenDishItem> items, bool hasMore})> _fetchFavoritesPage(
-    int page,
-    int pageSize, {
-    Options? options,
-  }) {
-    return _fetchMyCollection(
-      '/api/v1/users/me/favorites',
-      page: page,
-      pageSize: pageSize,
-      label: '我的收藏',
-      decode: CanteenDishItem.fromFavoriteJson,
-      options: options,
-    );
+    final data = _readOk(response);
+    if (data case {'my_state': {'is_favorite': bool saved}}) return saved;
+    return isDishFavorite(dishId);
   }
 
   Future<({List<T> items, bool hasMore})> _fetchMyCollection<T extends Object>(
@@ -352,7 +345,6 @@ class CanteenService {
     required int pageSize,
     required String label,
     required T? Function(Map<String, Object?>) decode,
-    Options? options,
   }) async {
     if (page < 1) throw ArgumentError.value(page, 'page', '页码须从 1 开始');
     if (pageSize < 1 || pageSize > 50) {
@@ -362,7 +354,7 @@ class CanteenService {
     final response = await _getData(
       path,
       queryParameters: {'page': page, 'page_size': pageSize},
-      options: options ?? await _authenticatedOptions(),
+      options: await _authenticatedOptions(),
     );
     final data = _readObject(response);
     final currentPage = data['page'];
@@ -406,12 +398,11 @@ class CanteenService {
   }) async {
     final wishTitle = title.trim();
     final wishDescription = description.trim();
-    if (wishTitle.isEmpty || wishTitle.length > canteenWishTitleLimit) {
+    if (wishTitle.isEmpty || wishTitle.runes.length > canteenWishTitleLimit) {
       throw ArgumentError('菜品名称须为 1 至 $canteenWishTitleLimit 字符');
     }
-    if (wishDescription.isEmpty ||
-        wishDescription.length > canteenWishDescriptionLimit) {
-      throw ArgumentError('许愿说明须为 1 至 $canteenWishDescriptionLimit 字符');
+    if (wishDescription.runes.length > canteenWishDescriptionLimit) {
+      throw ArgumentError('许愿说明最多 $canteenWishDescriptionLimit 字符');
     }
     if (canteenId != null && canteenId < 1) {
       throw ArgumentError.value(canteenId, 'canteenId', '食堂 ID 须大于 0');
@@ -454,6 +445,71 @@ class CanteenService {
       throw ArgumentError.value(wishId, 'wishId', '许愿 ID 须大于 0');
     }
     await _deleteWithoutResult('/api/v1/users/me/wishes/$wishId');
+  }
+
+  Future<List<CanteenImageSubmissionItem>> submitDishImages(
+    int dishId,
+    List<String> images,
+  ) async {
+    _checkContentId(dishId, 'dishId');
+    final keys = [
+      for (final image in images)
+        if (image.trim().isNotEmpty) image.trim(),
+    ];
+    if (keys.isEmpty ||
+        keys.length != images.length ||
+        keys.length > canteenDishImageSubmissionLimit) {
+      throw ArgumentError(
+          '图片投稿须提交 1 至 $canteenDishImageSubmissionLimit 张有效图片');
+    }
+
+    final response = await _dio.post<Object?>(
+      '/api/v1/dishes/$dishId/image-submissions',
+      data: {'images': keys},
+      options:
+          await _authenticatedOptions(contentType: Headers.jsonContentType),
+    );
+    final status = response.statusCode;
+    if (!_acceptsStatus(status, 201)) {
+      throw CanteenResponseFormatException(status, '意外的 HTTP 状态码');
+    }
+    try {
+      final data = _readResponseData(
+        response.data,
+        httpStatus: status,
+        acceptCreatedCode: true,
+      );
+      if (data is! List<Object?>) {
+        throw const FormatException('图片投稿接口返回了无效的列表');
+      }
+      return [
+        for (final item in data)
+          CanteenImageSubmissionItem.fromJson(_readObject(item)),
+      ];
+    } on FormatException catch (error) {
+      throw CanteenResponseFormatException(status, error.message);
+    }
+  }
+
+  Future<CanteenMyImageSubmissionsResult> fetchMyDishImageSubmissions({
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return _fetchMyCollection(
+      '/api/v1/users/me/dish-image-submissions',
+      page: page,
+      pageSize: pageSize,
+      label: '我的图片投稿',
+      decode: CanteenImageSubmissionItem.fromJson,
+    );
+  }
+
+  Future<void> withdrawMyDishImageSubmission(int submissionId) async {
+    if (submissionId < 1) {
+      throw ArgumentError.value(submissionId, 'submissionId', '投稿 ID 须大于 0');
+    }
+    await _deleteWithoutResult(
+        '/api/v1/users/me/dish-image-submissions/$submissionId');
   }
 
   Future<CanteenDishItem> fetchDishDetail(int dishId) async {
@@ -544,11 +600,19 @@ class CanteenService {
       options:
           await _authenticatedOptions(contentType: Headers.jsonContentType),
     );
-    final data =
-        _readResponseData(response.data, httpStatus: response.statusCode);
-    return CanteenDishInteraction.fromJson(
-      data == null ? const {} : _readObject(data),
-    );
+    final data = _readOk(response);
+    final result = data is Map<String, Object?> ? data : <String, Object?>{};
+    var interaction = CanteenDishInteraction.fromJson(result);
+    if (interaction.reaction == null) {
+      interaction = CanteenDishInteraction.fromJson({
+        ...result,
+        'my_state': await fetchMyDishState(dishId),
+      });
+    }
+    if (interaction.reaction == null) {
+      throw const FormatException('未能确认当前菜品态度');
+    }
+    return interaction;
   }
 
   Future<CanteenReviewItem> createDishReview(
@@ -644,8 +708,8 @@ class CanteenService {
     if (score < 1 || score > 5) {
       throw ArgumentError.value(score, 'score', '评分只能为 1 至 5 星');
     }
-    if (message.isEmpty || message.length > canteenReviewContentLimit) {
-      throw ArgumentError('评价正文须为 1 至 $canteenReviewContentLimit 字符');
+    if (message.runes.length > canteenReviewContentLimit) {
+      throw ArgumentError('评价正文最多 $canteenReviewContentLimit 字符');
     }
     return message;
   }
@@ -754,7 +818,7 @@ class CanteenService {
   Map<String, Object?> _replyBody(String content, List<String> images) {
     final trimmed = content.trim();
     if ((trimmed.isEmpty && images.isEmpty) ||
-        trimmed.length > canteenReplyTextLimit ||
+        trimmed.runes.length > canteenReplyTextLimit ||
         images.length > canteenReplyImageLimit ||
         images.any((image) => image.trim().isEmpty)) {
       throw ArgumentError('回复需要文字或图片，最多 3000 字和 3 张图片');
@@ -825,7 +889,7 @@ class CanteenService {
   }) async {
     _checkContentId(id, 'targetId');
     final note = detail.trim();
-    if (note.length > 500) throw ArgumentError('举报说明不能超过 500 字');
+    if (note.runes.length > 500) throw ArgumentError('举报说明不能超过 500 字');
     final data = await _writeContent(
       'POST',
       '/api/v1/${target.path}/$id/reports',
@@ -866,15 +930,19 @@ class CanteenService {
       data: body,
       options: options.copyWith(method: method),
     );
-    if (response.statusCode != status) {
+    if (!_acceptsStatus(response.statusCode, status)) {
       throw CanteenResponseFormatException(response.statusCode, '意外的 HTTP 状态码');
     }
     return _readObject(_readResponseData(
       response.data,
-      httpStatus: status,
+      httpStatus: response.statusCode,
       acceptCreatedCode: status == 201,
     ));
   }
+
+  // 创建接口按文档返回 201，与创建许愿、评价一致，也接受网关改写的 200。
+  bool _acceptsStatus(int? actual, int expected) =>
+      actual == expected || (expected == 201 && actual == 200);
 
   void _checkContentId(int id, String argument) {
     if (id < 1) throw ArgumentError.value(id, argument, 'ID 须大于 0');
@@ -956,6 +1024,18 @@ class CanteenService {
   Future<CanteenReviewItem?> findMyDishReview(int dishId,
       {int? reviewId}) async {
     final options = await _authenticatedOptions();
+    if (reviewId != null) {
+      try {
+        final review = await fetchReviewDetail(reviewId);
+        if (review.dishId == dishId && review.isEnabled) return review;
+      } on DioException catch (error) {
+        if (!const {403, 404, 410}.contains(error.response?.statusCode))
+          rethrow;
+      } on CanteenApiException catch (error) {
+        if (!const {403, 404, 410}.contains(error.code)) rethrow;
+      }
+    }
+    // Hidden reviews are still available to their author through /users/me.
     for (var page = 1;; page++) {
       final result = await _fetchMyReviewsPage(page, 50, options);
       if (result.page != page) {
@@ -1013,7 +1093,14 @@ class CanteenService {
   }
 
   Future<Options> _authenticatedOptions({String? contentType}) async {
-    final token = (await _reviewTokenProvider?.call())?.trim();
+    final String? token;
+    try {
+      token = (await _reviewTokenProvider?.call())?.trim();
+    } on CanteenAuthorizationException {
+      rethrow;
+    } on Exception catch (error) {
+      throw CanteenCredentialException(error);
+    }
     if (token == null || token.isEmpty) {
       throw const CanteenAuthorizationException();
     }
@@ -1046,6 +1133,13 @@ class CanteenService {
       options: options,
     );
 
+    return _readOk(response);
+  }
+
+  Object? _readOk(Response<Object?> response) {
+    if (response.statusCode != 200) {
+      throw CanteenResponseFormatException(response.statusCode, '意外的 HTTP 状态码');
+    }
     return _readResponseData(response.data, httpStatus: response.statusCode);
   }
 

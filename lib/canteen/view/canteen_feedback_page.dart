@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/wpy_pic.dart';
 
 import 'canteen_widgets.dart';
+import 'canteen_session_route.dart';
 
 class CanteenFeedbackQr {
   const CanteenFeedbackQr({required this.label, required this.imageUrl});
@@ -33,7 +33,7 @@ class CanteenFeedbackPage extends StatelessWidget {
     List<CanteenFeedbackQr> entries,
   ) async {
     final tab = await Navigator.of(context).push<int>(
-      PaneRoute<int>(
+      CanteenPaneRoute<int>(
         builder: (_) => _FeedbackQrPage(title: title, entries: entries),
       ),
     );
@@ -45,7 +45,7 @@ class CanteenFeedbackPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = WpyTheme.of(context);
     final textColor = theme.get(WpyColorKey.basicTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
 
     return CanteenPersonalScaffold(
       title: '意见反馈',

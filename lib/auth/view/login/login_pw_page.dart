@@ -43,7 +43,7 @@ class _LoginPwWidgetState extends State<LoginPwWidget> with AuthLoadingMixin {
     } else {
       // 第一次登录的时候载入用户资料
       // TODO: 应该统一管理 token 而不是想到刷新一下就重新请求
-      LakeTokenManager().refreshToken();
+      LakeTokenManager().refreshToken().ignore();
       Navigator.pushNamedAndRemoveUntil(
           context, HomeRouter.home, (route) => false);
     }

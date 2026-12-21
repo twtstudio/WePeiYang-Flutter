@@ -49,7 +49,7 @@ class _AddInfoWidgetState extends State<AddInfoWidget> with AuthLoadingMixin {
       AuthService.addInfo(phone, code, email, onSuccess: () {
         stopLoading();
         // 第一次登录成功后载入用户资料
-        LakeTokenManager().refreshToken();
+        LakeTokenManager().refreshToken().ignore();
         if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(
             context, HomeRouter.home, (route) => false);

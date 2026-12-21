@@ -6,6 +6,8 @@ import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
 
 import '../network/canteen_service.dart';
 import '../network/canteen_wish_item.dart';
+import 'canteen_session_route.dart';
+import 'canteen_ui_helpers.dart';
 
 class CanteenMyWishesPage extends StatefulWidget {
   const CanteenMyWishesPage({
@@ -122,7 +124,7 @@ class _CanteenMyWishesPageState extends State<CanteenMyWishesPage> {
     _withdrawDialogOpen = true;
     bool? confirmed;
     try {
-      confirmed = await showDialog<bool>(
+      confirmed = await showCanteenDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (_) => _WithdrawWishDialog(
@@ -140,9 +142,7 @@ class _CanteenMyWishesPageState extends State<CanteenMyWishesPage> {
       _wishes.removeWhere((item) => item.id == id);
     });
     widget.onWishWithdrawn?.call();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('许愿已撤回')),
-    );
+    showCanteenToast(context, '许愿已撤回', isSuccess: true);
     await _load(refresh: true);
   }
 
@@ -167,10 +167,7 @@ class _CanteenMyWishesPageState extends State<CanteenMyWishesPage> {
   Widget _footer(Color secondaryText) {
     final message = _errorMessage;
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(semanticsLabel: '正在加载我的许愿'),
-      );
+      return const CanteenLoadingIndicator(semanticsLabel: '正在加载我的许愿');
     }
     if (message != null) {
       return Column(
@@ -222,19 +219,25 @@ class _CanteenMyWishesPageState extends State<CanteenMyWishesPage> {
             constraints: const BoxConstraints(maxWidth: 720),
             child: RefreshIndicator(
               onRefresh: () => _load(refresh: true),
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: _wishes.length + 1,
-                itemBuilder: (_, index) {
-                  if (index == _wishes.length) return _footer(secondaryText);
-                  final wish = _wishes[index];
-                  return _WishCard(
-                    wish: wish,
-                    onWithdraw:
-                        _canWithdraw(wish) ? () => _withdraw(wish) : null,
-                  );
-                },
+              child: CanteenInfiniteScroll(
+                hasMore: _hasMore,
+                loading: _loading,
+                hasError: _errorMessage != null,
+                onLoadMore: _load,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _wishes.length + 1,
+                  itemBuilder: (_, index) {
+                    if (index == _wishes.length) return _footer(secondaryText);
+                    final wish = _wishes[index];
+                    return _WishCard(
+                      wish: wish,
+                      onWithdraw:
+                          _canWithdraw(wish) ? () => _withdraw(wish) : null,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -255,9 +258,9 @@ class _WishCard extends StatelessWidget {
     final theme = WpyTheme.of(context);
     final textColor = theme.get(WpyColorKey.basicTextColor);
     final secondaryText = theme.get(WpyColorKey.secondaryTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryTextButtonColor);
     final status = switch (wish.status) {
-      'PROCESSING' => '处理中',
+      'PROCESSING' => '已提交',
       'PUBLISHED' => '已发布',
       'ACCEPTED' => '已受理',
       'FULFILLED' => '已实现',

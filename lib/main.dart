@@ -303,7 +303,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
       ToastProvider.init(baseContext);
       TextUtil.init(baseContext);
       if (CommonPreferences.token.value != '') {
-        LakeTokenManager().refreshToken();
+        LakeTokenManager().refreshToken().ignore();
       }
     });
     SchedulerBinding.instance.platformDispatcher.onPlatformBrightnessChanged =

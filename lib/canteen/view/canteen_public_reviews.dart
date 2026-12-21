@@ -2,13 +2,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 
 import '../network/canteen_content_actions.dart';
 import '../network/canteen_review_item.dart';
 import '../network/canteen_service.dart';
 import 'canteen_content_controls.dart';
 import 'canteen_review_replies.dart';
+import 'canteen_session_route.dart';
+import 'canteen_ui_helpers.dart';
 
 typedef CanteenReviewLoader = Future<CanteenReviewPage> Function(
   int page,
@@ -39,10 +40,18 @@ class CanteenPublicReviews extends StatefulWidget {
 class _CanteenPublicReviewsState extends State<CanteenPublicReviews> {
   late Future<CanteenReviewPage> _preview = widget.loadPage(1, 2);
 
+  void _refresh() {
+    if (!mounted) return;
+    setState(() {
+      _preview = widget.loadPage(1, 2);
+    });
+  }
+
   void _openAll() {
     Navigator.of(context).push(
-      PaneRoute<void>(
+      CanteenPaneRoute<void>(
         builder: (_) => _AllPublicReviewsPage(
+          onChanged: _refresh,
           loadPage: widget.loadPage,
           loadDetail: widget.loadDetail,
           replyService: widget.replyService,
@@ -56,7 +65,7 @@ class _CanteenPublicReviewsState extends State<CanteenPublicReviews> {
     final theme = WpyTheme.of(context);
     final textColor = theme.get(WpyColorKey.basicTextColor);
     final secondary = theme.get(WpyColorKey.secondaryTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
     final rating = widget.averageRating;
     final ratingLabel = rating?.toStringAsFixed(1);
 
@@ -97,9 +106,8 @@ class _CanteenPublicReviewsState extends State<CanteenPublicReviews> {
                 ],
               ),
             if (snapshot.connectionState != ConnectionState.done)
-              const Padding(
+              const CanteenLoadingIndicator(
                 padding: EdgeInsets.only(top: 8),
-                child: LinearProgressIndicator(),
               )
             else if (snapshot.hasError)
               TextButton(
@@ -118,6 +126,7 @@ class _CanteenPublicReviewsState extends State<CanteenPublicReviews> {
             else
               for (final review in reviews)
                 _PublicReviewCard(
+                  onChanged: _refresh,
                   review: review,
                   loadDetail: widget.loadDetail,
                   replyService: widget.replyService,
@@ -130,7 +139,9 @@ class _CanteenPublicReviewsState extends State<CanteenPublicReviews> {
 }
 
 class _AllPublicReviewsPage extends StatefulWidget {
+  final VoidCallback onChanged;
   const _AllPublicReviewsPage({
+    required this.onChanged,
     required this.loadPage,
     this.loadDetail,
     this.replyService,
@@ -149,6 +160,7 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
   final _reviewIds = <int>{};
   int? _total;
   var _nextPage = 1;
+  var _generation = 0;
   var _hasMore = true;
   var _loading = false;
   var _failed = false;
@@ -159,7 +171,21 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
     _loadNext();
   }
 
+  void _refresh() {
+    if (!mounted) return;
+    widget.onChanged();
+    _generation++;
+    _nextPage = 1;
+    _hasMore = true;
+    _loading = false;
+    _total = null;
+    _reviews.clear();
+    _reviewIds.clear();
+    _loadNext();
+  }
+
   Future<void> _loadNext() async {
+    final generation = _generation;
     if (_loading || !_hasMore) return;
     final requestedPage = _nextPage;
     setState(() {
@@ -168,7 +194,7 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
     });
     try {
       final page = await widget.loadPage(requestedPage, 20);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       if (page.page != requestedPage) {
         throw const FormatException('评价接口返回了不同的页码');
       }
@@ -184,7 +210,7 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _failed = true;
@@ -194,10 +220,7 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
 
   Widget _footer() {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(),
-      );
+      return const CanteenLoadingIndicator();
     }
     if (_failed) {
       return TextButton(
@@ -233,23 +256,32 @@ class _AllPublicReviewsPageState extends State<_AllPublicReviewsPage> {
         foregroundColor: textColor,
         title: Text(total == null ? '全部评价' : '全部评价（$total）'),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _reviews.length + 1,
-        itemBuilder: (_, index) => index == _reviews.length
-            ? _footer()
-            : _PublicReviewCard(
-                review: _reviews[index],
-                loadDetail: widget.loadDetail,
-                replyService: widget.replyService,
-              ),
+      body: CanteenInfiniteScroll(
+        hasMore: _hasMore,
+        loading: _loading,
+        hasError: _failed,
+        onLoadMore: _loadNext,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: _reviews.length + 1,
+          itemBuilder: (_, index) => index == _reviews.length
+              ? _footer()
+              : _PublicReviewCard(
+                  onChanged: _refresh,
+                  review: _reviews[index],
+                  loadDetail: widget.loadDetail,
+                  replyService: widget.replyService,
+                ),
+        ),
       ),
     );
   }
 }
 
 class _PublicReviewDetailPage extends StatefulWidget {
+  final VoidCallback? onChanged;
   const _PublicReviewDetailPage({
+    this.onChanged,
     required this.loadReview,
     required this.reviewId,
     this.replyService,
@@ -267,6 +299,14 @@ class _PublicReviewDetailPage extends StatefulWidget {
 class _PublicReviewDetailPageState extends State<_PublicReviewDetailPage> {
   late Future<CanteenReviewItem> _review = widget.loadReview();
 
+  void _refresh() {
+    if (!mounted) return;
+    widget.onChanged?.call();
+    setState(() {
+      _review = widget.loadReview();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = WpyTheme.of(context);
@@ -282,7 +322,8 @@ class _PublicReviewDetailPageState extends State<_PublicReviewDetailPage> {
         child: FutureBuilder<CanteenReviewItem>(
           future: _review,
           builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
+            if (!snapshot.hasData &&
+                snapshot.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
             final status = switch (snapshot.error) {
@@ -312,6 +353,7 @@ class _PublicReviewDetailPageState extends State<_PublicReviewDetailPage> {
             final replyService = widget.replyService;
             final header = _PublicReviewCard(
               review: review,
+              onChanged: _refresh,
               showDetails: true,
               replyService: replyService,
             );
@@ -320,6 +362,7 @@ class _PublicReviewDetailPageState extends State<_PublicReviewDetailPage> {
                 reviewId: widget.reviewId,
                 service: replyService,
                 header: header,
+                onChanged: _refresh,
               );
             }
             return Center(
@@ -339,7 +382,9 @@ class _PublicReviewDetailPageState extends State<_PublicReviewDetailPage> {
 }
 
 class _PublicReviewCard extends StatelessWidget {
+  final VoidCallback? onChanged;
   const _PublicReviewCard({
+    this.onChanged,
     required this.review,
     this.loadDetail,
     this.replyService,
@@ -356,7 +401,7 @@ class _PublicReviewCard extends StatelessWidget {
     final theme = WpyTheme.of(context);
     final textColor = theme.get(WpyColorKey.basicTextColor);
     final secondary = theme.get(WpyColorKey.secondaryTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
     final score = review.score;
     final content = review.content;
     final nickname = review.authorNickname;
@@ -437,20 +482,27 @@ class _PublicReviewCard extends StatelessWidget {
               child: Text(content, style: TextStyle(color: textColor)),
             ),
           if (showDetails)
-            for (final url in review.imageUrls)
+            for (var i = 0; i < review.imageUrls.length; i++)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: Image.network(
-                      url,
-                      fit: BoxFit.contain,
-                      semanticLabel: '评价图片',
-                      errorBuilder: (_, error, stack) => Center(
-                        child:
-                            Text('图片加载失败', style: TextStyle(color: secondary)),
+                child: GestureDetector(
+                  onTap: () => openCanteenImageViewer(
+                    context,
+                    review.imageUrls,
+                    initialIndex: i,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: Image.network(
+                        review.imageUrls[i],
+                        fit: BoxFit.contain,
+                        semanticLabel: '评价图片',
+                        errorBuilder: (_, error, stack) => Center(
+                          child: Text('图片加载失败',
+                              style: TextStyle(color: secondary)),
+                        ),
                       ),
                     ),
                   ),
@@ -463,6 +515,7 @@ class _PublicReviewCard extends StatelessWidget {
               targetId: id,
               count: likes,
               loadInitialLike: true,
+              onLikeChanged: onChanged,
             ),
           if ((likes != null && !showControls) || replies != null)
             Padding(
@@ -488,8 +541,9 @@ class _PublicReviewCard extends StatelessWidget {
       child: canOpen
           ? InkWell(
               onTap: () => Navigator.of(context).push(
-                PaneRoute<void>(
+                CanteenPaneRoute<void>(
                   builder: (_) => _PublicReviewDetailPage(
+                    onChanged: onChanged,
                     loadReview: () => load(id),
                     reviewId: id,
                     replyService: replyService,

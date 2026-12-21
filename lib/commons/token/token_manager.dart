@@ -15,7 +15,7 @@ abstract class TokenManagerAbstract {
       if (exp is! int) return false;
 
       final expiresAt = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
-      return expiresAt.isAfter(DateTime.now().subtract(Duration(minutes: 5)));
+      return expiresAt.isAfter(DateTime.now());
     } catch (e) {
       Log.e(e, null, 'token');
       return false;

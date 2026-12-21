@@ -301,9 +301,25 @@ class CommonPreferences {
   static final pushUser = PrefsBean<String>('pushUser', '');
   static final pushTime = PrefsBean<String>('pushTime', '2019-01-01');
 
+  // Changes on login/logout, including another login to the same account.
+  static final accountSession = ValueNotifier<int>(0);
+
+  static void beginAccountSession() {
+    lakeToken.clear();
+    lakeUid.clear();
+    lakeNickname.clear();
+    avatarBoxMyUrl.clear();
+    isSuper.clear();
+    isSchAdmin.clear();
+    isStuAdmin.clear();
+    isUser.clear();
+    accountSession.value++;
+  }
+
   /// 清除所有缓存
   static void clearAllPrefs() {
     sharedPref.clear();
+    accountSession.value++;
     firstPrivacy.value = false; //隐私政策不重复显示了
   }
 

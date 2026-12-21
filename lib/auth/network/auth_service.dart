@@ -191,6 +191,7 @@ class AuthService with AsyncTimer {
             data: {"account": account, "password": password},
             options: Options(contentType: Headers.formUrlEncodedContentType));
         var result = rsp.data['result'];
+        CommonPreferences.beginAccountSession();
         CommonPreferences.token.value = result['token'] ?? "";
         if (CommonPreferences.account.value != account &&
             CommonPreferences.account.value != "") {
@@ -252,6 +253,7 @@ class AuthService with AsyncTimer {
             data: {"phone": phone, "code": code},
             options: Options(contentType: Headers.formUrlEncodedContentType));
         var result = rsp.data['result'];
+        CommonPreferences.beginAccountSession();
         CommonPreferences.token.value = result['token'] ?? "";
         if (CommonPreferences.phone.value != phone &&
             CommonPreferences.phone.value != "") {
@@ -292,7 +294,10 @@ class AuthService with AsyncTimer {
       {required OnSuccess onSuccess, required OnFailure onFailure}) async {
     AsyncTimer.runRepeatChecked('getInfo', () async {
       try {
+        final session = CommonPreferences.accountSession.value;
         var rsp = await authDio.post('auth/updateToken');
+        // A different login owns the UI callbacks as well as the cached token.
+        if (session != CommonPreferences.accountSession.value) return;
         var result = rsp.data['result'];
         if (result != null) {
           CommonPreferences.token.value = result;

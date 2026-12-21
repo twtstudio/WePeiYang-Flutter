@@ -53,7 +53,19 @@ class FeedbackPicPostDio extends DioAbstract {
   @override
   List<Interceptor> interceptors = [
     InterceptorsWrapper(onRequest: (options, handler) async {
-      options.headers['token'] = (await LakeTokenManager().token);
+      final session = options.extra['accountSession'] ?? CommonPreferences.accountSession.value;
+      try {
+        if (session != CommonPreferences.accountSession.value) {
+          throw WpyDioException(error: '登录账号已变更');
+        }
+        final token = await LakeTokenManager().token;
+        if (session != CommonPreferences.accountSession.value) {
+          throw WpyDioException(error: '登录账号已变更');
+        }
+        options.headers['token'] = token;
+      } on DioException catch (error) {
+        return handler.reject(error);
+      }
       return handler.next(options);
     }, onResponse: (response, handler) {
       var code = response.data['code'] ?? 0;
@@ -163,10 +175,14 @@ class FeedbackService with AsyncTimer {
     required OnFailure onFailure,
   }) async {
     try {
+      final session = CommonPreferences.accountSession.value;
       var response = await feedbackDio.get('auth/passwd', queryParameters: {
         'user': user,
         'password': passwd,
       });
+      if (session != CommonPreferences.accountSession.value) {
+        throw WpyDioException(error: '登录账号已变更');
+      }
       if (response.data['data']['token'] != null)
         CommonPreferences.lakeToken.value = response.data['data']['token'];
       onSuccess();

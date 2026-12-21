@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:we_pei_yang_flutter/commons/network/wpy_dio.dart'
     show DioRequests;
@@ -7,6 +8,7 @@ import 'package:we_pei_yang_flutter/feedback/network/feedback_service.dart';
 
 import '../network/canteen_reply_item.dart';
 import 'canteen_content_controls.dart';
+import 'canteen_ui_helpers.dart';
 
 class CanteenReplyEditor extends StatefulWidget {
   const CanteenReplyEditor({
@@ -14,10 +16,12 @@ class CanteenReplyEditor extends StatefulWidget {
     this.initial,
     this.replyTo,
     required this.submit,
+    this.onCheck,
   });
 
   final CanteenReplyItem? initial;
   final String? replyTo;
+  final VoidCallback? onCheck;
   final Future<void> Function(String content, List<String> images) submit;
 
   @override
@@ -28,8 +32,17 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
   late final _content = TextEditingController(text: widget.initial?.content);
   late final _imageKeys = [...?widget.initial?.imageKeys];
   final _newImages = <XFile>[];
+  late final int _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = CommonPreferences.accountSession.value;
+  }
+
   bool _picking = false;
   bool _sending = false;
+  bool _uncertain = false;
   String? _error;
 
   bool get _busy => _picking || _sending;
@@ -46,16 +59,10 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
     if (_busy || available < 1) return;
     setState(() => _picking = true);
     try {
-      final picked = available == 1
-          ? [
-              await ImagePicker()
-                  .pickImage(source: ImageSource.gallery, imageQuality: 85)
-            ]
-          : await ImagePicker()
-              .pickMultiImage(limit: available, imageQuality: 85);
+      final picked = await pickCanteenImages(context, maxAssets: available);
       if (!mounted) return;
       setState(() {
-        _newImages.addAll(picked.whereType<XFile>().take(available));
+        _newImages.addAll(picked.take(available));
         _error = null;
       });
     } catch (_) {
@@ -77,6 +84,7 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
       'upload/image',
       formData: form,
       options: Options(
+        extra: {'accountSession': _session},
         sendTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 20),
       ),
@@ -91,6 +99,10 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
   Future<void> _send() async {
     final content = _content.text.trim();
     if (_busy) return;
+    if (content.runes.length > canteenReplyTextLimit) {
+      setState(() => _error = '回复正文超过长度限制');
+      return;
+    }
     if (content.isEmpty && _imageCount == 0) {
       setState(() => _error = '请输入回复或添加图片');
       return;
@@ -99,6 +111,11 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
       _sending = true;
       _error = null;
     });
+    if (_uncertain && !await confirmCanteenResubmission(context)) {
+      if (mounted) setState(() => _sending = false);
+      return;
+    }
+    if (!mounted) return;
     if (_newImages.isNotEmpty) {
       try {
         final keys = await _upload();
@@ -127,8 +144,12 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = canteenContentError(
-            error, widget.initial == null ? '发布回复' : '保存回复');
+        _uncertain |=
+            widget.initial == null && canteenWriteMayHaveSucceeded(error);
+        _error = _uncertain
+            ? '回复可能已发布，请先核对回复列表'
+            : canteenContentError(
+                error, widget.initial == null ? '发布回复' : '保存回复');
       });
     }
   }
@@ -150,7 +171,11 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
             TextField(
               controller: _content,
               enabled: !_busy,
-              decoration: const InputDecoration(labelText: '回复正文'),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                  labelText: '回复正文',
+                  counterText:
+                      '${_content.text.runes.length}/$canteenReplyTextLimit'),
               minLines: 3,
               maxLines: 6,
               maxLength: canteenReplyTextLimit,
@@ -194,9 +219,15 @@ class _CanteenReplyEditorState extends State<CanteenReplyEditor> {
             onPressed: _busy ? null : () => Navigator.of(context).pop(false),
             child: const Text('取消'),
           ),
+          if (_uncertain && widget.onCheck != null)
+            TextButton(
+                onPressed: _busy ? null : widget.onCheck,
+                child: const Text('查看回复列表')),
           FilledButton(
             onPressed: _busy ? null : _send,
-            child: Text(_sending ? '提交中…' : (editing ? '保存修改' : '发布回复')),
+            child: Text(_sending
+                ? '提交中…'
+                : (editing ? '保存修改' : (_uncertain ? '再次发布回复' : '发布回复'))),
           ),
         ],
       ),

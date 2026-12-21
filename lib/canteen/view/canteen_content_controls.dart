@@ -4,6 +4,48 @@ import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 
 import '../network/canteen_content_actions.dart';
 import '../network/canteen_service.dart';
+import 'canteen_ui_helpers.dart';
+import 'canteen_session_route.dart';
+
+/// 请求确定没有到达服务端：未拿到凭证，或在建立连接、TLS 握手阶段失败。
+/// connectionError 也可能发生在请求发出之后，不在此列。
+bool canteenRequestNotSent(Object error) =>
+    error is CanteenAuthorizationException ||
+    error is CanteenCredentialException ||
+    (error is DioException &&
+        (error.type == DioExceptionType.connectionTimeout ||
+            error.type == DioExceptionType.badCertificate));
+
+bool canteenWriteMayHaveSucceeded(Object error) {
+  if (canteenRequestNotSent(error)) return false;
+  if (error is FormatException || error is TypeError) return true;
+  final status = switch (error) {
+    DioException e => e.response?.statusCode,
+    CanteenApiException e => e.code,
+    _ => null,
+  };
+  return status == null
+      ? error is DioException
+      : status == 408 || status >= 500;
+}
+
+Future<bool> confirmCanteenResubmission(BuildContext context) async =>
+    await showCanteenDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('再次提交？'),
+        content: const Text('上一次请求可能已经保存。再次提交可能产生重复记录。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('返回核对')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('仍要提交')),
+        ],
+      ),
+    ) ??
+    false;
 
 String canteenContentError(Object error, String action) {
   final status = switch (error) {
@@ -14,6 +56,10 @@ String canteenContentError(Object error, String action) {
   if (error is CanteenAuthorizationException || status == 401) {
     return '请登录微北洋后再试';
   }
+  if (error is CanteenCredentialException) {
+    return '登录凭证获取失败，请检查网络后重试';
+  }
+  if (canteenRequestNotSent(error)) return '网络连接失败，请稍后重试';
   return switch (status) {
     403 => '当前账号无法${action}',
     404 || 410 => '这条内容已不可查看',
@@ -32,6 +78,7 @@ class CanteenContentControls extends StatefulWidget {
     this.count,
     this.initialLiked,
     this.loadInitialLike = false,
+    this.onLikeChanged,
   });
 
   final CanteenService service;
@@ -40,6 +87,7 @@ class CanteenContentControls extends StatefulWidget {
   final int? count;
   final bool? initialLiked;
   final bool loadInitialLike;
+  final VoidCallback? onLikeChanged;
 
   @override
   State<CanteenContentControls> createState() => _CanteenContentControlsState();
@@ -84,8 +132,8 @@ class _CanteenContentControlsState extends State<CanteenContentControls> {
     return false;
   }
 
-  void _notify(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _notify(String message) =>
+      showCanteenToast(context, message, isError: true);
 
   Future<void> _toggleLike() async {
     if (_busy || !_isLoggedIn) return;
@@ -100,7 +148,10 @@ class _CanteenContentControlsState extends State<CanteenContentControls> {
         widget.targetId,
         !liked,
       );
-      if (mounted) setState(() => _saved = result);
+      if (mounted) {
+        setState(() => _saved = result);
+        widget.onLikeChanged?.call();
+      }
     } catch (error) {
       if (mounted) _notify(canteenContentError(error, '点赞'));
     } finally {
@@ -110,7 +161,7 @@ class _CanteenContentControlsState extends State<CanteenContentControls> {
 
   Future<void> _report() async {
     if (_reported || !_isLoggedIn) return;
-    final done = await showDialog<bool>(
+    final done = await showCanteenDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _ReportDialog(
@@ -165,6 +216,7 @@ class _ReportDialogState extends State<_ReportDialog> {
   CanteenReportReason? _reason;
   String? _error;
   bool _sending = false;
+  bool _uncertain = false;
 
   @override
   void dispose() {
@@ -175,18 +227,29 @@ class _ReportDialogState extends State<_ReportDialog> {
   Future<void> _send() async {
     final reason = _reason;
     if (reason == null || _sending) return;
+    if (_detail.text.trim().runes.length > 500) {
+      setState(() => _error = '举报说明最多 500 字符');
+      return;
+    }
     setState(() {
       _sending = true;
       _error = null;
     });
     try {
+      if (_uncertain && !await confirmCanteenResubmission(context)) {
+        if (mounted) setState(() => _sending = false);
+        return;
+      }
+      if (!mounted) return;
       await widget.submit(reason, _detail.text);
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = canteenContentError(error, '举报');
+        _uncertain |= canteenWriteMayHaveSucceeded(error);
+        _error =
+            _uncertain ? '举报可能已收到，再次提交可能重复' : canteenContentError(error, '举报');
       });
     }
   }
@@ -214,7 +277,10 @@ class _ReportDialogState extends State<_ReportDialog> {
               TextField(
                 controller: _detail,
                 enabled: !_sending,
-                decoration: const InputDecoration(labelText: '补充说明（选填）'),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                    labelText: '补充说明（选填）',
+                    counterText: '${_detail.text.runes.length}/500'),
                 minLines: 2,
                 maxLines: 3,
                 maxLength: 500,
@@ -233,7 +299,7 @@ class _ReportDialogState extends State<_ReportDialog> {
             ),
             FilledButton(
               onPressed: _sending || _reason == null ? null : _send,
-              child: Text(_sending ? '提交中…' : '提交举报'),
+              child: Text(_sending ? '提交中…' : (_uncertain ? '再次提交举报' : '提交举报')),
             ),
           ],
         ),

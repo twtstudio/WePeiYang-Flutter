@@ -10,6 +10,7 @@ import '../network/canteen_service.dart';
 import '../network/canteen_window_item.dart';
 import 'canteen_catalog.dart';
 import 'canteen_live_catalog.dart';
+import 'canteen_ui_helpers.dart';
 import 'canteen_widgets.dart';
 
 class CanteenMenuPage extends StatefulWidget {
@@ -109,7 +110,7 @@ class _CanteenMenuPageState extends State<CanteenMenuPage> {
     final background = theme.get(WpyColorKey.primaryBackgroundColor);
     final cardColor = theme.get(WpyColorKey.secondaryBackgroundColor);
     final textColor = theme.get(WpyColorKey.basicTextColor);
-    final accent = theme.get(WpyColorKey.linkBlue);
+    final accent = theme.get(WpyColorKey.primaryActionColor);
     final venue = _venue;
     final canteenId = int.parse(venue.id);
     final window = _window;
@@ -285,7 +286,9 @@ class _CanteenMenuPageState extends State<CanteenMenuPage> {
           children: [
             _windowButton(null, textColor, accent),
             if (snapshot.connectionState != ConnectionState.done)
-              const LinearProgressIndicator()
+              const CanteenLoadingIndicator(
+                padding: EdgeInsets.symmetric(vertical: 12),
+              )
             else if (snapshot.hasError)
               TextButton(
                 onPressed: () => setState(() {
