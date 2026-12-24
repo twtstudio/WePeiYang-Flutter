@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src https://local.wpy.invalid; img-src data: https://*.twt.edu.cn https://local.wpy.invalid; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<style>/*STYLE*/</style></head><body>
+<section id="welcome">
+ <div id="resuming" role="status"><img alt="">正在恢复登录…</div>
+ <form id="signin" autocomplete="off" hidden>
+  <img id="logo" alt="微北洋"><h1>微北洋</h1><p>青年湖底</p>
+  <input id="account" required placeholder="学号、昵称、邮箱或手机号" aria-label="账号" maxlength="160" autocomplete="off">
+  <div class="pw"><input id="password" type="password" required aria-label="天外天密码" placeholder="天外天密码" autocomplete="new-password"><button type="button" id="eye" title="显示密码"></button></div>
+  <label><input type="checkbox" id="remember">记住登录状态</label>
+  <small>下次打开自动登录，仅建议在个人电脑上开启。</small>
+  <label><input type="checkbox" id="consent">允许 Codex 读取论坛</label>
+  <small>开启后，同一 Windows 账号下的程序也能查询帖子、评论和校务公告。勾选「记住登录状态」会同时记住此授权。</small>
+  <button class="primary" id="enter">登录</button><div id="error" role="alert"></div>
+  <div id="recovery" hidden><button type="button" id="retryLogin">重试自动登录</button><button type="button" id="forget">清除本机登录记录</button></div>
+  <button type="button" id="sample">体验离线示例</button>
+  <footer>非官方 Windows 客户端　·　不保存密码</footer>
+ </form>
+</section>
+<main hidden>
+ <section id="left">
+  <div class="demo" hidden>离线示例 · 内容虚构</div>
+  <div id="feed">
+   <form id="finder"><button id="find" title="搜索"></button><input id="keyword" placeholder="搜索帖子、评论、楼中楼" maxlength="120" aria-label="搜索" type="search"><button type="button" id="mail" title="消息中心"></button><button type="button" id="quick" title="快捷操作">•••</button></form>
+   <div id="searchHints" hidden></div>
+   <nav id="tabs"></nav>
+   <section id="queryTools" hidden aria-label="搜索结果">
+    <div id="searchScopes" aria-label="搜索范围">
+     <button data-scope="posts" class="on">帖子<span></span></button>
+     <button data-scope="comments">评论<span></span></button>
+     <button data-scope="replies">楼中楼<span></span></button>
+    </div>
+    <div id="queryBar">
+     <button id="leaveSearch" title="返回原分区" aria-label="退出搜索"></button>
+     <button data-order="best">综合</button><button data-order="new">最新</button><button data-order="active">更新</button>
+     <button data-order="likes">高赞</button><button data-order="comments">热议</button>
+     <button id="filtersBtn" aria-expanded="false">筛选</button>
+    </div>
+    <form id="filters" hidden>
+     <div class="filterFields">
+      <label>分区<select id="qBoard"></select></label>
+      <label>发布时间<select id="qWhen"><option value="">不限时间</option><option value="1">今天</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="365">近一年</option><option value="custom">自定义日期</option></select></label>
+      <label class="customDate" hidden>起始日期<input type="date" id="qFrom"></label>
+      <label class="customDate" hidden>结束日期<input type="date" id="qUntil"></label>
+      <label>匹配范围<select id="qField"><option value="">标题和正文</option><option value="title">只看标题</option><option value="text">只看正文</option></select></label>
+      <label>作者昵称<input id="qAuthor" maxlength="48" placeholder="包含昵称"></label>
+     </div>
+     <div class="filterActions"><label><input type="checkbox" id="qPic">有图</label><label><input type="checkbox" id="qComment">有评论</label><button id="qReset" type="button">重置</button><button class="apply">应用筛选</button></div>
+    </form>
+    <div id="queryChips" hidden></div>
+    <div id="queryInfo"><span id="queryStatus" role="status"></span><button id="stopSearch" hidden>停止</button><button id="nextBatch" hidden>继续查找</button><form id="jumpPage" hidden><input id="qPage" type="number" min="1" aria-label="跳到页码"><span></span><button>跳页</button></form></div>
+    <div id="indexBar" hidden><button id="indexDetails" title="查看本地数据库进度"></button><button id="indexMore" hidden>重试</button></div>
+    <div id="resumeBar" hidden><span id="resumeNote"></span><button id="restartSearch">从头查找</button></div>
+    <div id="talkProgress" hidden><span id="talkStatus"></span><button id="talkNext"></button><button id="talkStop">结束</button></div>
+   </section>
+   <div id="talkResults" hidden><div id="talkList"></div></div>
+   <div id="greet"></div><div id="poster"></div>
+   <div class="sort"><button id="normal">默认排序</button><button id="latest">最新发帖</button><button id="fold" hidden>折叠置顶帖</button></div>
+   <div id="postResults"><div id="list"></div><button class="more" id="more">加载更多</button></div>
+  </div>
+  <div id="other" hidden></div>
+  <button id="fab" title="发帖" aria-label="发帖"></button>
+  <div id="dock"></div>
+ </section>
+ <article hidden>
+  <header><button id="back" title="返回"></button><h2>冒泡</h2><button id="options" title="复制、保存和阅读选项">•••</button></header>
+  <form id="insideFind" hidden><input type="search" id="insideText" maxlength="80" placeholder="在正文、评论和回复中查找"><span id="insideCount" role="status"></span><button type="button" id="insidePrev" title="上一个">↑</button><button title="下一个">↓</button><button type="button" id="insideClose" title="结束查找">×</button><button type="button" id="insideLoad">继续查找未加载的评论和回复</button></form>
+  <div id="detail"></div>
+  <div id="detailbar"></div>
+ </article>
+</main>
+<dialog id="visitor" aria-labelledby="visitName">
+ <div class="visitSky">
+  <header><button id="visitBack" title="返回" aria-label="关闭个人主页"></button><h2>个人主页</h2><button id="visitRefresh" title="重新检查最新帖子" aria-label="刷新主页"></button></header>
+  <div id="visitIdentity"></div>
+ </div>
+ <div class="visitPanel">
+  <div class="visitNav"><strong>发布的帖子 <span id="visitCount"></span></strong><button id="visitNew">最新</button><button id="visitPopular">高赞</button></div>
+  <div class="visitProgress"><span id="visitStatus"></span><button id="visitToggle"></button></div>
+ </div>
+ <div id="visitScroll"><div id="visitList"></div><button id="visitMore" class="more" hidden>显示更多已找到的帖子</button></div>
+</dialog>
+<dialog id="sheet"><header><button id="close" title="关闭">×</button><h2></h2></header><div id="actions"></div></dialog>
+<dialog id="viewer"><button title="关闭">×</button><img alt="图片暂时无法加载"><span></span></dialog>
+<dialog id="editor" aria-labelledby="editorTitle">
+ <header><button id="cancelEdit">取消</button><h2 id="editorTitle">冒泡</h2><button id="sendEdit">发布</button></header>
+ <section id="editBody">
+  <div id="target"></div>
+  <div id="postFields">
+   <div class="inputLine"><input id="postTitle" placeholder="添加标题" aria-label="标题"><small id="titleCount"></small></div>
+   <nav id="boards"></nav>
+   <div class="pickers"><select id="variant" aria-label="帖子类型"><option value="publish">普通帖</option><option value="poll">投票帖</option></select>
+   <select id="campus" aria-label="校区"><option value="0">双校区</option><option value="1">卫津路</option><option value="2">北洋园</option></select>
+   <select id="department" aria-label="校务部门" hidden></select>
+   <button id="topic">＃ 添加话题</button></div>
+   <div id="topics" hidden><input id="topicQuery" placeholder="搜索已有话题" maxlength="50" aria-label="搜索话题"><div id="topicRows"></div></div>
+  </div>
+  <div id="textFields">
+   <textarea id="editText" placeholder="请添加正文" aria-label="正文"></textarea>
+   <div class="editTools"><button id="attach" title="添加图片"></button><button id="maskText" title="选中文字后点击，可在手机端折叠显示">文字打码</button><small id="textCount"></small></div>
+   <input id="filePicker" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+   <div id="attachments"></div>
+  </div>
+  <div id="pollFields" hidden><div id="pollRows"></div><div class="pickers"><button id="addOption">＋ 添加选项</button><select id="maxChoices" aria-label="每人最多可选"></select></div></div>
+  <div id="editError" role="alert"></div>
+  <div class="editFoot"><small id="sendNote"></small><button id="discard">清空草稿</button></div>
+ </section>
+</dialog>
+<div id="toast" role="status"></div>
+<script>window.art=/*ART*/;/*SCRIPT*/</script></body></html>

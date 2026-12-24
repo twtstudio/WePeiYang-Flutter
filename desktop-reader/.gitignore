@@ -1,0 +1,7 @@
+.build/
+release/
+*.zip
+auth_service.dart
+*.sqlite*
+*.bin
+*.pfx

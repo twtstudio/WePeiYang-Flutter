@@ -31,6 +31,10 @@
 | lost_and_found | 失物招领     |
 | xiaotian       | 小天AI     |
 
+## Windows 桌面端（实验性）
+
+Windows 10/11 x64 用户可参考 [desktop-reader 构建与使用说明](desktop-reader/README.md)。该客户端使用 C# 和 WebView2，支持青年湖底、课程表、成绩和考试查询，可通过离线示例体验。桌面端单独构建，不影响移动端打包。
+
 ## Android 原生内容
 
 ## 安装运行
