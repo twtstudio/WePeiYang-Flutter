@@ -1141,4 +1141,90 @@ void main() {
     expect(posts, 2);
     expect(result, 1);
   });
+
+  testWidgets(
+      'home campus switcher stays hidden for single campus and appears automatically for dual campus',
+      (t) async {
+    Future<void> pumpWithCanteens(List<Map<String, Object?>> canteens) async {
+      final dio = Dio();
+      final service = CanteenService(dio);
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
+        if (o.path == '/api/v1/canteens') {
+          h.resolve(response(o, canteens));
+        } else if (o.path == '/api/v1/tags') {
+          h.resolve(response(o, const <Object>[]));
+        } else if (o.path == '/api/v1/dishes') {
+          final cid = o.queryParameters['canteen_id'];
+          final items = cid == 20
+              ? [
+                  {
+                    'dish_id': 201,
+                    'dish_name': '学一招牌面',
+                    'window_id': 2001,
+                    'window_name': '面食窗口',
+                    'canteen_id': 20,
+                    'canteen_name': '学一食堂',
+                    'campus': 2,
+                    'price_cents': 1200,
+                    'price_text': '12元',
+                    'rating_average': 4.8,
+                    'rating_count': 10,
+                    'is_available': true,
+                  }
+                ]
+              : [
+                  {
+                    'dish_id': 101,
+                    'dish_name': '梅园烤鱼',
+                    'window_id': 1001,
+                    'window_name': '川菜窗口',
+                    'canteen_id': 10,
+                    'canteen_name': '梅园',
+                    'campus': 1,
+                    'price_cents': 1800,
+                    'price_text': '18元',
+                    'rating_average': 4.9,
+                    'rating_count': 20,
+                    'is_available': true,
+                  }
+                ];
+          h.resolve(response(o, {
+            'list': items,
+            'total': items.length,
+            'page': 1,
+            'page_size': 20,
+            'total_pages': 1,
+          }));
+        } else {
+          h.resolve(response(o, const <Object>[]));
+        }
+      }));
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(host(CanteenPage(service: service)));
+      await t.pumpAndSettle();
+    }
+
+    // Single campus: switcher is hidden.
+    await pumpWithCanteens([
+      {'id': 10, 'campus': 1, 'name': '梅园', 'is_enabled': true},
+    ]);
+    expect(find.byKey(const ValueKey('canteen-campus-all')), findsNothing);
+    expect(find.byKey(const ValueKey('venue-10')), findsOneWidget);
+
+    // Dual campus: switcher appears automatically and filters venues + dishes.
+    await pumpWithCanteens([
+      {'id': 10, 'campus': 1, 'name': '梅园', 'is_enabled': true},
+      {'id': 20, 'campus': 2, 'name': '学一食堂', 'is_enabled': true},
+    ]);
+    expect(find.byKey(const ValueKey('canteen-campus-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('canteen-campus-北洋园')), findsOneWidget);
+    expect(find.byKey(const ValueKey('canteen-campus-卫津路')), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('canteen-campus-卫津路')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('venue-10')), findsNothing);
+    expect(find.byKey(const ValueKey('venue-20')), findsOneWidget);
+    expect(find.text('学一招牌面'), findsOneWidget);
+    expect(find.text('梅园烤鱼'), findsNothing);
+  });
 }

@@ -156,6 +156,7 @@ class CanteenService {
   Future<CanteenDishPage> searchDishes({
     String? query,
     int? canteenId,
+    int? campus,
     int? windowId,
     List<int> tagIds = const [],
     int? minPriceCents,
@@ -171,6 +172,7 @@ class CanteenService {
       queryParameters: {
         if (keyword != null && keyword.isNotEmpty) 'q': keyword,
         if (canteenId != null) 'canteen_id': canteenId,
+        if (campus != null) 'campus': campus,
         if (windowId != null) 'window_id': windowId,
         if (tagIds.isNotEmpty) 'tag_ids': tagIds.join(','),
         if (minPriceCents != null) 'min_price': minPriceCents,

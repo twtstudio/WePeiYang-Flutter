@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
 
+import '../network/canteen_dish_item.dart';
 import '../network/canteen_service.dart';
 import '../network/canteen_tag_item.dart';
 import 'canteen_catalog.dart';
@@ -70,6 +71,7 @@ class _CanteenPageState extends State<_CanteenHome> {
   final _selectedTagIds = <int>{};
   Timer? _searchDelay;
   var _query = '';
+  var _campus = '';
   var _venueId = '';
   var _sort = _DishSort.rating;
   var _prices = _allPrices;
@@ -164,6 +166,88 @@ class _CanteenPageState extends State<_CanteenHome> {
     }
   }
 
+  static int? _campusCode(String label) => switch (label) {
+        '北洋园' => 1,
+        '卫津路' => 2,
+        _ => null,
+      };
+
+  Future<CanteenDishPage> _loadHomeDishes({
+    required String query,
+    required int? canteenId,
+    required int? campusCode,
+    required List<int> campusCanteenIds,
+    required List<int> tagIds,
+    required int? minPrice,
+    required int? maxPrice,
+    required _DishSort sort,
+    required int page,
+  }) async {
+    final result = await _service.searchDishes(
+      query: query,
+      canteenId: canteenId,
+      campus: campusCode,
+      tagIds: tagIds,
+      minPriceCents: minPrice,
+      maxPriceCents: maxPrice,
+      sort: sort.wireValue,
+      page: page,
+    );
+    if (canteenId != null || campusCode == null) return result;
+    final idSet = campusCanteenIds.toSet();
+    final matched = [
+      for (final item in result.items)
+        if (item.campus == campusCode ||
+            (item.canteenId != null && idSet.contains(item.canteenId)))
+          item,
+    ];
+    if (matched.isNotEmpty || page > 1 || campusCanteenIds.isEmpty) {
+      return CanteenDishPage(
+        items: matched,
+        total: matched.length,
+        page: result.page,
+        pageSize: result.pageSize,
+        totalPages: result.totalPages,
+      );
+    }
+    // 兼容当前后端 /api/v1/dishes 尚未按 campus 参数过滤的情况：回退按校区内各食堂汇总。
+    final pages = await Future.wait([
+      for (final id in campusCanteenIds)
+        _service.searchDishes(
+          query: query,
+          canteenId: id,
+          tagIds: tagIds,
+          minPriceCents: minPrice,
+          maxPriceCents: maxPrice,
+          sort: sort.wireValue,
+          page: 1,
+          pageSize: 10,
+        ),
+    ]);
+    final merged = <CanteenDishItem>[];
+    final seen = <int>{};
+    for (final p in pages) {
+      for (final item in p.items) {
+        if (seen.add(item.id)) merged.add(item);
+      }
+    }
+    merged.sort((a, b) => switch (sort) {
+          _DishSort.rating => (b.rating ?? 0).compareTo(a.rating ?? 0),
+          _DishSort.priceAsc =>
+            (a.priceCents ?? 1 << 30).compareTo(b.priceCents ?? 1 << 30),
+          _DishSort.priceDesc =>
+            (b.priceCents ?? -1).compareTo(a.priceCents ?? -1),
+          _DishSort.latest => b.id.compareTo(a.id),
+        });
+    return CanteenDishPage(
+      items: merged,
+      total: merged.length,
+      page: 1,
+      pageSize: merged.isEmpty ? 20 : merged.length,
+      totalPages: 1,
+    );
+  }
+
   void _openDish(CanteenDish dish) {
     FocusScope.of(context).unfocus();
     openCanteenDish(context, dish, service: _service);
@@ -244,7 +328,6 @@ class _CanteenPageState extends State<_CanteenHome> {
     final accent = theme.get(WpyColorKey.primaryActionColor);
     final tint = accent.withValues(alpha: .17);
     final filterBackground = Color.alphaBlend(tint, background);
-    final canteenId = int.tryParse(_venueId);
     final prices = _appliedPrices;
     final minPrice = prices.start == 0 ? null : (prices.start * 100).round();
     // 滑块右端停在最大值表示不限上限。
@@ -252,10 +335,6 @@ class _CanteenPageState extends State<_CanteenHome> {
         prices.end >= _allPrices.end ? null : (prices.end * 100).round();
     final query = _query;
     final tagIds = _selectedTagIds.toList()..sort();
-    final hasFilters = canteenId != null ||
-        minPrice != null ||
-        maxPrice != null ||
-        tagIds.isNotEmpty;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -276,113 +355,198 @@ class _CanteenPageState extends State<_CanteenHome> {
               future: _venues,
               builder: (context, snapshot) {
                 final venues = snapshot.data ?? const <CanteenVenue>[];
+                final campuses = <String>[];
+                for (final venue in venues) {
+                  if (venue.campus.isNotEmpty &&
+                      !campuses.contains(venue.campus)) {
+                    campuses.add(venue.campus);
+                  }
+                }
+                final activeCampus =
+                    campuses.contains(_campus) ? _campus : '';
+                final visibleVenues = activeCampus.isEmpty
+                    ? venues
+                    : [
+                        for (final venue in venues)
+                          if (venue.campus == activeCampus) venue,
+                      ];
+                final activeVenueId =
+                    visibleVenues.any((venue) => venue.id == _venueId)
+                        ? _venueId
+                        : '';
+                final activeCanteenId = int.tryParse(activeVenueId);
+                final activeCampusCode = activeCanteenId == null
+                    ? _campusCode(activeCampus)
+                    : null;
+                final campusCanteenIds = <int>[
+                  for (final venue in visibleVenues)
+                    if (int.tryParse(venue.id) case final id?) id,
+                ];
+                final activeHasFilters = activeCanteenId != null ||
+                    minPrice != null ||
+                    maxPrice != null ||
+                    tagIds.isNotEmpty;
                 return RefreshIndicator(
                   onRefresh: _refreshHome,
                   child: CanteenDishFeed(
                     request: (
                       query,
-                      canteenId,
+                      activeCampus,
+                      activeCanteenId,
                       minPrice,
                       maxPrice,
                       tagIds.join(','),
                       _sort.wireValue,
                       _refreshTick,
                     ),
-                  loadPage: (page) => _service.searchDishes(
-                    query: query,
-                    canteenId: canteenId,
-                    tagIds: tagIds,
-                    minPriceCents: minPrice,
-                    maxPriceCents: maxPrice,
-                    sort: _sort.wireValue,
-                    page: page,
-                  ),
-                  toDish: (dish) => presentCanteenDish(dish),
-                  onOpen: _openDish,
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                  header: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          if (Navigator.of(context).canPop())
-                            IconButton(
-                              tooltip: '返回',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 40,
+                    loadPage: (page) => _loadHomeDishes(
+                      query: query,
+                      canteenId: activeCanteenId,
+                      campusCode: activeCampusCode,
+                      campusCanteenIds: campusCanteenIds,
+                      tagIds: tagIds,
+                      minPrice: minPrice,
+                      maxPrice: maxPrice,
+                      sort: _sort,
+                      page: page,
+                    ),
+                    toDish: (dish) => presentCanteenDish(dish),
+                    onOpen: _openDish,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                    header: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            if (Navigator.of(context).canPop())
+                              IconButton(
+                                tooltip: '返回',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                                icon: Icon(Icons.arrow_back, color: textColor),
                               ),
-                              onPressed: () => Navigator.of(context).maybePop(),
-                              icon: Icon(Icons.arrow_back, color: textColor),
-                            ),
-                          Expanded(
-                            child: TextField(
-                              onChanged: (value) {
-                                _searchDelay?.cancel();
-                                _searchDelay = Timer(
-                                  const Duration(milliseconds: 350),
-                                  () => _setQuery(value),
-                                );
-                              },
-                              onSubmitted: _setQuery,
-                              style: TextStyle(color: textColor),
-                              textInputAction: TextInputAction.search,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: '搜索菜品，发现今天的好味道',
-                                prefixIcon: Icon(Icons.search, color: accent),
-                                filled: true,
-                                fillColor: background,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(28),
-                                  borderSide: BorderSide.none,
+                            Expanded(
+                              child: TextField(
+                                onChanged: (value) {
+                                  _searchDelay?.cancel();
+                                  _searchDelay = Timer(
+                                    const Duration(milliseconds: 350),
+                                    () => _setQuery(value),
+                                  );
+                                },
+                                onSubmitted: _setQuery,
+                                style: TextStyle(color: textColor),
+                                textInputAction: TextInputAction.search,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText: '搜索菜品，发现今天的好味道',
+                                  prefixIcon: Icon(Icons.search, color: accent),
+                                  filled: true,
+                                  fillColor: background,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(28),
+                                    borderSide: BorderSide.none,
+                                  ),
                                 ),
                               ),
                             ),
+                          ],
+                        ),
+                        if (campuses.length > 1)
+                          _campusSwitcher(
+                            campuses,
+                            activeCampus,
+                            background,
+                            textColor,
+                            canteenForeground(accent, background),
                           ),
-                        ],
-                      ),
-                    const SizedBox(height: 14),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      const CanteenLoadingIndicator(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                      )
-                    else if (snapshot.hasError)
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _venues = loadCanteenVenues(_service);
-                          });
-                        },
-                        child: const Text('食堂加载失败，点击重试'),
-                      )
-                    else if (venues.isEmpty)
-                      const Center(child: Text('暂无开放食堂'))
-                    else
-                      _venueCards(venues, background, textColor,
-                          canteenForeground(accent, background)),
-                    if (query.isEmpty &&
-                        minPrice == null &&
-                        maxPrice == null &&
-                        tagIds.isEmpty)
-                      _HomeRecommendations(
-                        service: _service,
-                        canteenId: canteenId,
-                        onOpen: _openDish,
-                      ),
-                    _filters(venues, hasFilters, background,
-                        canteenForeground(accent, filterBackground)),
-                    _discoverHeader(textColor, background,
-                        canteenForeground(accent, filterBackground)),
-                  ],
-                ),
-                ),
-              );
-            },
-          ),
+                        const SizedBox(height: 14),
+                        if (snapshot.connectionState != ConnectionState.done)
+                          const CanteenLoadingIndicator(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                          )
+                        else if (snapshot.hasError)
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _venues = loadCanteenVenues(_service);
+                              });
+                            },
+                            child: const Text('食堂加载失败，点击重试'),
+                          )
+                        else if (visibleVenues.isEmpty)
+                          const Center(child: Text('暂无开放食堂'))
+                        else
+                          _venueCards(visibleVenues, background, textColor,
+                              canteenForeground(accent, background)),
+                        if (query.isEmpty &&
+                            minPrice == null &&
+                            maxPrice == null &&
+                            tagIds.isEmpty)
+                          _HomeRecommendations(
+                            service: _service,
+                            canteenId: activeCanteenId ??
+                                (activeCampus.isNotEmpty &&
+                                        campusCanteenIds.length == 1
+                                    ? campusCanteenIds.first
+                                    : null),
+                            onOpen: _openDish,
+                          ),
+                        _filters(visibleVenues, activeHasFilters, background,
+                            canteenForeground(accent, filterBackground)),
+                        _discoverHeader(textColor, background,
+                            canteenForeground(accent, filterBackground)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
         ),
       ),
+      ),
+    );
+  }
+
+  Widget _campusSwitcher(
+    List<String> campuses,
+    String activeCampus,
+    Color background,
+    Color textColor,
+    Color labelColor,
+  ) {
+    final options = ['', ...campuses];
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final campus in options)
+            ChoiceChip(
+              key: ValueKey('canteen-campus-${campus.isEmpty ? 'all' : campus}'),
+              label: Text(campus.isEmpty ? '全部校区' : campus),
+              selected: activeCampus == campus,
+              backgroundColor: background,
+              labelStyle: TextStyle(
+                color: activeCampus == campus ? labelColor : textColor,
+                fontWeight:
+                    activeCampus == campus ? FontWeight.w600 : FontWeight.normal,
+              ),
+              onSelected: (_) {
+                if (_campus == campus) return;
+                setState(() {
+                  _campus = campus;
+                  _venueId = '';
+                });
+              },
+            ),
+        ],
       ),
     );
   }
