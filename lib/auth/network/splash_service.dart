@@ -52,7 +52,8 @@ class SplashService with AsyncTimer {
 
   static Future<List<BannerPic>> getBanner() async {
     try {
-      var response = await splashDio.get('banner');
+      final response =
+          await splashDio.get('${EnvConfig.QNHD}api/v1/f/popup-banners');
       var result = response.data['result'];
       var list = <BannerPic>[];
       result.forEach((e) {
