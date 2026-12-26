@@ -524,21 +524,21 @@ class _SplashScreenState extends State<SplashScreen> {
     });
   }
 
-  /// 远程开屏图：复用 haitang 的 banner 接口，取第一张 picUrl。
-  /// 拉不到 / 未配置 / 网络环境不可达（如校园网外）都属预期内 ——
-  /// 静默保留本地默认图，不上报、不阻塞启动。
   Future<void> _loadSplashIcon() async {
     try {
-      final banners =
-          await SplashService.getBanner().timeout(const Duration(seconds: 3));
-      if (!mounted || banners.isEmpty) return;
+      final url = await SplashService.getSplashUrl(
+        isDarkMode: WpyTheme.of(context).brightness == Brightness.dark,
+      );
+      if (!mounted || _hasNavigated || url == null || url.isEmpty) return;
 
-      final url = banners.first.picUrl.trim();
-      if (url.isEmpty) return;
-
-      // 先把网络图预缓存好再切换，避免开屏先闪一下占位图。
-      await precacheImage(CachedNetworkImageProvider(url), context);
-      if (!mounted) return;
+      // precacheImage失败时也会完成，只有图片加载成功才切换
+      var failed = false;
+      await precacheImage(
+        CachedNetworkImageProvider(url),
+        context,
+        onError: (_, __) => failed = true,
+      );
+      if (!mounted || _hasNavigated || failed) return;
       setState(() => _remoteUrl = url);
     } catch (_) {
       // 忽略：保持本地默认开屏图。
