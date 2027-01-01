@@ -19,7 +19,7 @@ void main() {
   }
 
   Future<void> bindIosCid(String cid) =>
-      manager.updateCid(cid, iosUser: CommonPreferences.userNumber.value);
+      manager.updateCid(cid, cidUser: CommonPreferences.userNumber.value);
 
   void cacheBindingForB() {
     CommonPreferences.pushUser.value = 'B';
@@ -34,8 +34,8 @@ void main() {
     firstResponse = Completer<bool>();
     secondUploadSucceeds = true;
     requests = [];
-    manager = PushManager((cid, {iosUser}) async {
-      requests.add((iosUser, cid));
+    manager = PushManager((cid, {cidUser}) async {
+      requests.add((cidUser, cid));
       if (requests.length == 1) return firstResponse.future;
       if (requests.length == 2) return secondUploadSucceeds;
       return true;
@@ -112,7 +112,7 @@ void main() {
     final finished = bindIosCid('old');
     login('B');
     await bindIosCid('new');
-    await manager.updateCid('stale', iosUser: 'A');
+    await manager.updateCid('stale', cidUser: 'A');
     firstResponse.complete(true);
     await finished;
     expect(requests, [('A', 'old'), ('B', 'new')]);

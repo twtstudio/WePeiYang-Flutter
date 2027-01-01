@@ -660,13 +660,13 @@ class FeedbackService with AsyncTimer {
     });
   }
 
-  static postHitFavorite({
+  static Future<void> postHitFavorite({
     required id,
     required bool isFavorite,
     required OnSuccess onSuccess,
     required OnFailure onFailure,
   }) async {
-    AsyncTimer.runRepeatChecked('postHitFavorite', () async {
+    await _runReaction('favorite:$id', () async {
       try {
         await feedbackDio.post('post/fav',
             formData: FormData.fromMap({

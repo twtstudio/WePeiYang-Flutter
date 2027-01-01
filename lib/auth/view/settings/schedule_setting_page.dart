@@ -35,13 +35,19 @@ class _ScheduleSettingPageState extends State<ScheduleSettingPage> {
               title: '开启夜猫子模式',
               subtitle: '晚上 9 点后，首页显示第二天的课程安排',
               value: display.nightMode,
-              onChanged: (value) => display.nightMode = value,
+              onChanged: (value) {
+                display.nightMode = value;
+                context.read<CourseProvider>().refreshWidgetDisplay();
+              },
             ),
             AppSettingsToggle(
               title: '实验课显示详细内容',
               subtitle: '如果课表显示异常，可以关闭此选项',
               value: display.showExperiment,
-              onChanged: (value) => display.showExperiment = value,
+              onChanged: (value) {
+                display.showExperiment = value;
+                context.read<CourseProvider>().refreshWidgetDisplay();
+              },
             ),
             AppSettingsToggle(
               title: '自定义课程计入学时统计',

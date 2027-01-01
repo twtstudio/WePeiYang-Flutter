@@ -96,11 +96,7 @@ class IconWidget extends StatefulWidget {
       required this.isLike,
       required this.onLikePressed,
       required this.size})
-      : countNotifier = ValueNotifier(
-            (iconType == IconType.like || iconType == IconType.bottomLike||iconType==IconType.bottomFav) &&
-                    count < 0
-                ? 0
-                : count),
+      : countNotifier = ValueNotifier(count < 0 ? 0 : count),
         isLikedNotifier = ValueNotifier(isLike);
 
   @override
@@ -124,36 +120,16 @@ class _IconWidgetState extends State<IconWidget> {
             }
           },
           onTap: (value) async {
-            if (widget.iconType == IconType.like ||
-                widget.iconType == IconType.bottomLike) {
-              final count = widget.countNotifier.value;
-              final nextCount = value ? (count > 0 ? count - 1 : 0) : count + 1;
-              var succeeded = false;
-              await widget.onLikePressed(value, nextCount, () {
-                succeeded = true;
-                if (!mounted) return;
-                widget.countNotifier.value = nextCount;
-                widget.isLikedNotifier.value = !value;
-              }, () {});
-              return succeeded ? !value : value;
-            }
-            final oldCount = widget.countNotifier.value;
-
-            if (value) {
-              widget.countNotifier.value = oldCount > 0 ? oldCount - 1 : 0;
-            } else {
-              widget.countNotifier.value = oldCount + 1;
-            }
-
-            widget.onLikePressed(value, widget.countNotifier.value, () {
-              widget.isLikedNotifier.value = !value;
-            }, () {
+            final count = widget.countNotifier.value;
+            final nextCount = value ? (count > 0 ? count - 1 : 0) : count + 1;
+            var succeeded = false;
+            await widget.onLikePressed(value, nextCount, () {
+              succeeded = true;
               if (!mounted) return;
-              widget.countNotifier.value = oldCount;
-              setState(() {});
-            });
-
-            return !value;
+              widget.countNotifier.value = nextCount;
+              widget.isLikedNotifier.value = !value;
+            }, () {});
+            return succeeded ? !value : value;
           },
           isLiked: value,
           circleColor: widget.iconType.circleColor(context),

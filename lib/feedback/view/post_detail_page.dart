@@ -32,6 +32,7 @@ import 'package:we_pei_yang_flutter/feedback/view/components/widget/masked_rich_
 import 'package:we_pei_yang_flutter/feedback/view/image_view/local_image_view_page.dart';
 import 'package:we_pei_yang_flutter/feedback/view/lake_home_page/normal_sub_page.dart';
 import 'package:we_pei_yang_flutter/feedback/view/report_question_page.dart';
+import 'package:we_pei_yang_flutter/commons/channel/image_save/image_save.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
@@ -50,13 +51,15 @@ enum DetailPageStatus {
 
 // ignore: must_be_immutable
 class PostDetailPage extends StatefulWidget {
+  final Post originalPost;
   Post post;
   int? changeId;
 
   double get searchBarHeight => 42.h;
   bool? split = false;
 
-  PostDetailPage(this.post, {this.split, this.changeId});
+  PostDetailPage(this.originalPost, {this.split, this.changeId})
+      : post = originalPost;
 
   @override
   _PostDetailPageState createState() => _PostDetailPageState();
@@ -930,10 +933,17 @@ class _PostDetailPageState extends State<PostDetailPage>
                     .get(WpyColorKey.secondaryBackgroundColor));
       })(),
       child: PopScope(
-        canPop: true,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          Navigator.pop(context, widget.post);
+          // 系统返回可能没有路由返回值，直接同步到列表传入的帖子。
+          final post = widget.post;
+          final original = widget.originalPost;
+          if (!didPop || original.id != post.id) return;
+          original.isLike = post.isLike;
+          original.likeCount = post.likeCount;
+          original.isDis = post.isDis;
+          original.isFav = post.isFav;
+          original.favCount = post.favCount;
+          original.commentCount = post.commentCount;
         },
         child: GestureDetector(
           child: Padding(
@@ -1985,7 +1995,7 @@ class ImageSelectAndViewState extends State<ImageSelectAndView> {
   }
 
   loadAssets() async {
-    final List<AssetEntity>? assets = await AssetPicker.pickAssets(
+    final assets = await ImageSave.pickImages(
       context,
       pickerConfig: AssetPickerConfig(
           maxAssets: 1,
