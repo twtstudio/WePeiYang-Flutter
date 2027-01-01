@@ -97,7 +97,7 @@ class IconWidget extends StatefulWidget {
       required this.onLikePressed,
       required this.size})
       : countNotifier = ValueNotifier(
-            (iconType == IconType.like || iconType == IconType.bottomLike) &&
+            (iconType == IconType.like || iconType == IconType.bottomLike||iconType==IconType.bottomFav) &&
                     count < 0
                 ? 0
                 : count),
@@ -137,21 +137,22 @@ class _IconWidgetState extends State<IconWidget> {
               }, () {});
               return succeeded ? !value : value;
             }
+            final oldCount = widget.countNotifier.value;
+
             if (value) {
-              widget.countNotifier.value--;
+              widget.countNotifier.value = oldCount > 0 ? oldCount - 1 : 0;
             } else {
-              widget.countNotifier.value++;
+              widget.countNotifier.value = oldCount + 1;
             }
+
             widget.onLikePressed(value, widget.countNotifier.value, () {
               widget.isLikedNotifier.value = !value;
             }, () {
-              if (value) {
-                widget.countNotifier.value++;
-              } else {
-                widget.countNotifier.value--;
-              }
+              if (!mounted) return;
+              widget.countNotifier.value = oldCount;
               setState(() {});
             });
+
             return !value;
           },
           isLiked: value,

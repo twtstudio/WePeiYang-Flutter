@@ -108,21 +108,31 @@ class _ActivityCardState extends State<ActivityCard> {
             clipBehavior: Clip.hardEdge,
             child: !canSwipe
                 ? BannerCard(context, 0)
-                : Swiper(
-                    controller: _swiperController,
-                    autoplay: true,
-                    autoplayDelay: 5000,
-                    itemCount: length,
-                    itemBuilder: (BuildContext context, int index) {
-                      // 逆序
-                      return BannerCard(context, length - index - 1);
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      // 循环轮播使用十亿级页码，整页宽度取整可避免滚动距离估算误差。
+                      return Center(
+                        child: SizedBox(
+                          width: constraints.maxWidth.floorToDouble(),
+                          child: Swiper(
+                            controller: _swiperController,
+                            autoplay: true,
+                            autoplayDelay: 5000,
+                            itemCount: length,
+                            itemBuilder: (BuildContext context, int index) {
+                              // 逆序
+                              return BannerCard(context, length - index - 1);
+                            },
+                            fade: 0.3,
+                            viewportFraction: 1,
+                            scale: 1,
+                            pagination: SwiperCustomPagination(
+                              builder: _buildSwiperPagination,
+                            ),
+                          ),
+                        ),
+                      );
                     },
-                    fade: 0.3,
-                    viewportFraction: 1,
-                    scale: 1,
-                    pagination: SwiperCustomPagination(
-                      builder: _buildSwiperPagination,
-                    ),
                   ));
       }),
     );
