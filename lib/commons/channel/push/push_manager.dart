@@ -201,8 +201,9 @@ class PushManager extends ChangeNotifier {
   bool _bindingIosCid = false;
 
   Future<void> updateCid(String cid, {String? iosUser}) async {
+    if(cid.isEmpty)return;
     if (iosUser == null) return _uploadIfNeeded(cid);
-    if (cid.isEmpty || iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
+    if (iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
 
     _pendingIosCid = (user: iosUser, cid: cid);
     if (_bindingIosCid) return;
