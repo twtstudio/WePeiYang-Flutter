@@ -15,6 +15,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/token/lake_token_manager.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/invisible_watermark.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/pane_route.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/colored_icon.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/wpy_pic.dart';
@@ -476,7 +477,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
                         //     ],
                         //   ],
                         // ),
-                        builder: FlutterSmartDialog.init(builder: _builder),
+                        builder: _appBuilder,
                         // builder: FToastBuilder(),
                         ),
                       );
@@ -484,6 +485,15 @@ class WePeiYangAppState extends State<WePeiYangApp>
               );
             });
       }),
+    );
+  }
+
+  late final TransitionBuilder _smartDialogBuilder =
+      FlutterSmartDialog.init(builder: _builder);
+
+  Widget _appBuilder(BuildContext context, Widget? child) {
+    return InvisibleWatermarkOverlay(
+      child: _smartDialogBuilder(context, child),
     );
   }
 

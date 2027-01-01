@@ -23,6 +23,7 @@ class CommonPreferences {
     predictiveBackNotifier.value = predictiveBack.value;
     parallelViewNotifier.value = parallelView.value;
     allowRotationNotifier.value = allowRotation.value;
+    lakeUidNotifier.value = lakeUid.value;
   }
 
   /// 天外天账号系统
@@ -49,7 +50,8 @@ class CommonPreferences {
 
   /// 求实论坛相关
   static final lakeToken = PrefsBean<String>('lakeToken', '');
-  static final lakeUid = PrefsBean<String>('feedbackUid');
+  static final lakeUidNotifier = ValueNotifier<String>('');
+  static final lakeUid = PrefsBean<String>('feedbackUid', null, lakeUidNotifier);
   static final isSuper = PrefsBean<bool>('isSuper', false);
   static final isSchAdmin = PrefsBean<bool>('isSchAdmin', false);
   static final isStuAdmin = PrefsBean<bool>('isStuAdmin', false);
@@ -283,6 +285,7 @@ class CommonPreferences {
   static void clearAllPrefs() {
     sharedPref.clear();
     firstPrivacy.value = false; //隐私政策不重复显示了
+    lakeUidNotifier.value = '';
   }
 
   /// 清除办公网缓存
@@ -299,20 +302,30 @@ class CommonPreferences {
 }
 
 class PrefsBean<T> with PreferencesUtil<T> {
-  PrefsBean(this._key, [this._default]) {
+  PrefsBean(this._key, [this._default, this._notifier]) {
     if (_default == null) _default = _getDefaultValue();
   }
 
   String _key;
   T? _default;
+  final ValueNotifier<T>? _notifier;
 
   T get value => _getValue(_key) ?? _default;
 
   // 这个判断不能加，因为不存储的话原生那边获取不到，除非原生那边也设置了默认值
   // if (value == newValue) return;
-  void set value(T newValue) => _setValue(newValue, _key);
+  void set value(T newValue) {
+    _setValue(newValue, _key);
+    _notifier?.value = newValue;
+  }
 
-  void clear() => _clearValue(_key);
+  void clear() {
+    _clearValue(_key);
+    final notifier = _notifier;
+    if (notifier != null && _default is T) {
+      notifier.value = _default as T;
+    }
+  }
 }
 
 /// SharedPreferences不能直接保存List<CardBean>

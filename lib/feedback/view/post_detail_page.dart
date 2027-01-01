@@ -35,6 +35,7 @@ import 'package:we_pei_yang_flutter/feedback/view/report_question_page.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/invisible_watermark.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/w_button.dart';
 import 'package:we_pei_yang_flutter/schedule/page/course_page.dart';
 import '../../commons/speech_to_text/model/record_controller.dart';
@@ -590,7 +591,7 @@ class _PostDetailPageState extends State<PostDetailPage>
         ),
       );
       final bytes = await ScreenshotController().captureFromLongWidget(
-        content,
+        InvisibleWatermarkOverlay(child: content),
         context: context,
         pixelRatio: 2,
         constraints: BoxConstraints.tightFor(width: width),
@@ -631,27 +632,29 @@ class _PostDetailPageState extends State<PostDetailPage>
     ui.Image? image = await _controller.captureAsUiImage(pixelRatio: 4.0);
     double? photoWidth = image?.width.toDouble();
     await _controller
-        .captureFromLongWidget(Column(
-      children: [
-        Container(
-          width: photoWidth,
-          height: image?.height.toDouble(),
-          child: CustomPaint(
-            painter: CustomImagePainter(image!),
+        .captureFromLongWidget(InvisibleWatermarkOverlay(
+          child: Column(
+            children: [
+              Container(
+                width: photoWidth,
+                height: image?.height.toDouble(),
+                child: CustomPaint(
+                  painter: CustomImagePainter(image!),
+                ),
+              ),
+              Container(
+                width: photoWidth,
+                height: photoWidth! * 1220 / 5892,
+                child: Image.asset(
+                  WpyTheme.of(context).brightness == Brightness.dark
+                      ? "assets/images/bottom_bar_black.png"
+                      : "assets/images/bottom_bar_white.png",
+                  fit: BoxFit.fitWidth,
+                ),
+              )
+            ],
           ),
-        ),
-        Container(
-          width: photoWidth,
-          height: photoWidth! * 1220 / 5892,
-          child: Image.asset(
-            WpyTheme.of(context).brightness == Brightness.dark
-                ? "assets/images/bottom_bar_black.png"
-                : "assets/images/bottom_bar_white.png",
-            fit: BoxFit.fitWidth,
-          ),
-        )
-      ],
-    ))
+        ))
         .then((value) async {
       final fullPath = await saveImageToPath(value);
       GallerySaver.saveImage(fullPath!, albumName: "微北洋");
