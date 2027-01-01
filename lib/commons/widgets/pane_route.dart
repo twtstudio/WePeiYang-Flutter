@@ -64,23 +64,34 @@ class PaneRoute<T> extends MaterialPageRoute<T> {
       : super.buildModalBarrier();
 
   @override
+  Widget buildContent(BuildContext context) {
+    if (!_isDetail) return super.buildContent(context);
+    // Hero 相对路由的页面子树测量坐标，右栏偏移必须包含在子树内。
+    return _PaneFrame(
+      rect: AdaptiveViewport.of(context).rightPane,
+      child: Builder(builder: builder),
+    );
+  }
+
+  @override
   Widget buildTransitions(BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
     final spec = AdaptiveViewport.of(context);
-    if (!spec.isSplit || !(isAnchor || _isDetail)) {
-      return _PaneFrame(
-        rect: null,
-        child: super.buildTransitions(
-            context, animation, secondaryAnimation, child),
-      );
+    final rightPane = spec.rightPane;
+    if (rightPane == null || !(isAnchor || _isDetail)) {
+      final page =
+          super.buildTransitions(context, animation, secondaryAnimation, child);
+      // 详情页已在 buildContent 中包裹了 _PaneFrame。
+      return _isDetail ? page : _PaneFrame(rect: null, child: page);
     }
     if (_isDetail) {
-      return _PaneFrame(
-        rect: spec.rightPane,
-        // 被右栏更上层的页面完全盖住时不再绘制（保留状态）
-        covered: secondaryAnimation.isCompleted,
-        // 右栏不用默认的缩放转场：它会在整栏先铺一层背景色，看起来像闪一下灰
-        child: _PaneDetailTransition(animation: animation, child: child),
+      return Offstage(
+        offstage: secondaryAnimation.isCompleted,
+        child: _PaneDetailTransition(
+          animation: animation,
+          widthFraction: rightPane.width / spec.window.width,
+          child: child,
+        ),
       );
     }
     // 首页：有详情页时收缩到左栏，不做退场动画
@@ -100,39 +111,43 @@ class PaneRoute<T> extends MaterialPageRoute<T> {
 
 /// 右栏页面的转场：从右侧轻微滑入并淡入
 class _PaneDetailTransition extends StatelessWidget {
-  const _PaneDetailTransition({required this.animation, required this.child});
+  const _PaneDetailTransition({
+    required this.animation,
+    required this.widthFraction,
+    required this.child,
+  });
 
   final Animation<double> animation;
+  final double widthFraction;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    // 转场作用于整个窗口，滑动距离仍按右栏宽度的 6% 计算。
+    final dx = 0.06 * widthFraction;
     final curved = animation.drive(CurveTween(curve: Curves.easeOutCubic));
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0.06, 0), end: Offset.zero)
-            .animate(curved),
+        position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(curved),
         child: child,
       ),
     );
   }
 }
 
-/// 保持固定的组件树结构（Stack → Positioned → MediaQuery → ClipRect → Offstage），
+/// 保持固定的组件树结构（Stack → Positioned → MediaQuery → ClipRect），
 /// 切换全屏/分栏时页面只改变位置和尺寸，不会被重建。
 class _PaneFrame extends StatelessWidget {
   const _PaneFrame({
     required this.rect,
     required this.child,
-    this.covered = false,
     this.animate = false,
     this.divider = false,
   });
 
   /// 页面所在的栏，null 表示铺满窗口
   final Rect? rect;
-  final bool covered;
   final bool animate;
   final bool divider;
   final Widget child;
@@ -147,7 +162,7 @@ class _PaneFrame extends StatelessWidget {
       data: rect == null ? data : ViewportSpec.paneData(data, pane),
       child: ClipRect(
         clipBehavior: rect == null ? Clip.none : Clip.hardEdge,
-        child: Offstage(offstage: covered, child: child),
+        child: child,
       ),
     );
     return Stack(
