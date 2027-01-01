@@ -26,7 +26,7 @@ export class ScheduleWidgetHandler implements MethodCallHandler {
       result.notImplemented();
       return;
     }
-    const snapshot = call.argument('snapshot') as string;
+    const snapshot = call.argument('snapshot') as string | null | undefined;
     this.publish(snapshot).then(() => result.success(null)).catch((err: BusinessError) => {
       result.error('WIDGET_WRITE_FAILED', err.message, err.code);
     });
@@ -36,7 +36,7 @@ export class ScheduleWidgetHandler implements MethodCallHandler {
     return this.publish('');
   }
 
-  private publish(snapshot: string): Promise<void> {
+  private publish(snapshot: string | null | undefined): Promise<void> {
     const task = this.pending.then(() => publishSchedule(this.context.getApplicationContext().filesDir, snapshot));
     this.pending = task.catch(() => {});
     return task;

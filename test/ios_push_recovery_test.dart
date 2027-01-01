@@ -47,8 +47,8 @@ void main() {
     CommonPreferences.userNumber.value = 'A';
     requests = [];
     uploadSucceeds = true;
-    manager = PushManager((cid, {iosUser}) async {
-      requests.add((iosUser, cid));
+    manager = PushManager((cid, {cidUser}) async {
+      requests.add((cidUser, cid));
       return uploadSucceeds;
     });
     messenger.setMockMethodCallHandler(push, (call) async {

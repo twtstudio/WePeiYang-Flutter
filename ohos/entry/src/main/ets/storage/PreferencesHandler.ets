@@ -58,11 +58,16 @@ export class PreferencesHandler implements MethodCallHandler {
       case 'getAll': {
         const prefix = (call.argument('prefix') as string | null) ?? PREFIX;
         const allowList = call.argument('allowList') as string[] | null;
-        const stored = await store.getAll() as Record<string, preferences.ValueType>;
         const values: Record<string, preferences.ValueType> = {};
-        for (const candidate of Object.keys(stored)) {
-          if (candidate.startsWith(prefix) && (!allowList || allowList.includes(candidate))) {
-            values[candidate] = stored[candidate];
+        if (allowList) {
+          for (const candidate of allowList) {
+            if (!candidate.startsWith(prefix) || this.isSensitive(candidate)) continue;
+            if (await store.has(candidate)) values[candidate] = await store.get(candidate, '');
+          }
+        } else {
+          const stored = await store.getAll() as Record<string, preferences.ValueType>;
+          for (const candidate of Object.keys(stored)) {
+            if (candidate.startsWith(prefix) && !this.isSensitive(candidate)) values[candidate] = stored[candidate];
           }
         }
         for (const name of SENSITIVE_KEYS) {

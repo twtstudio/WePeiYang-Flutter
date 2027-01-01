@@ -102,11 +102,12 @@ export function scheduleNextRefresh(dir: string, id: string): void {
   formProvider.setFormNextRefreshTime(id, minutes).catch(() => {});
 }
 
-export async function publishSchedule(dir: string, snapshot: string): Promise<void> {
+export async function publishSchedule(dir: string, snapshot: string | null | undefined): Promise<void> {
   const path = dir + '/' + SNAPSHOT;
   if (snapshot) {
     write(path, snapshot);
-  } else if (fileIo.accessSync(path)) {
+  } else if (snapshot === '' && fileIo.accessSync(path)) {
+    // 学期信息更新时只通知刷新，只有显式传空字符串才清除快照。
     fileIo.unlinkSync(path);
   }
   const forms = dir + '/' + INSTANCES;

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -30,7 +29,6 @@ Future<void> initializeOhosPlatform(
   }
   PathProviderPlatform.instance = _OhosPaths(files, cache);
   final preferences = _OhosPreferences();
-  await preferences.importLegacyFiles(files, cache);
   SharedPreferencesStorePlatform.instance = preferences;
   SharedPreferencesAsyncPlatform.instance = _OhosAsyncPreferences(preferences);
   UrlLauncherPlatform.instance = _OhosUrlLauncher();
@@ -74,59 +72,6 @@ class _OhosPaths extends PathProviderPlatform {
 class _OhosPreferences extends SharedPreferencesStorePlatform {
   static const _channel = MethodChannel('com.twt.service/preferences');
   static const _prefix = 'flutter.';
-
-  Future<void> importLegacyFiles(String files, String cache) async {
-    Map<String, Object>? persisted;
-    for (final path in {
-      '$files/wepeiyang_prefs.json',
-      '$cache/wepeiyang_prefs.json',
-      '$cache/wepeiyang_state.json',
-    }) {
-      final file = File(path);
-      if (!await file.exists()) continue;
-      final existing = persisted ??= await getAll();
-      final Map<dynamic, dynamic> values;
-      try {
-        final decoded = jsonDecode(await file.readAsString());
-        if (decoded is! Map) continue;
-        values = decoded;
-      } on FormatException {
-        continue;
-      }
-      if (path.endsWith('/wepeiyang_state.json')) {
-        if (values['token'] is String &&
-            (values['token'] as String).isNotEmpty) {
-          values['login'] = true;
-        }
-        if (values['tjuuname'] is String &&
-            (values['tjuuname'] as String).isNotEmpty) {
-          values['bindtju'] = true;
-        }
-      }
-      var complete = true;
-      for (final entry in values.entries) {
-        if (entry.key is! String) continue;
-        final name = entry.key as String;
-        final key = name.startsWith(_prefix) ? name : '$_prefix$name';
-        if (existing.containsKey(key)) continue;
-        final value = entry.value;
-        final Object typed;
-        if (value is List && value.every((item) => item is String)) {
-          typed = List<String>.from(value);
-        } else if (value is String || value is bool || value is num) {
-          typed = value as Object;
-        } else {
-          continue;
-        }
-        if (await setValue('', key, typed)) {
-          existing[key] = typed;
-        } else {
-          complete = false;
-        }
-      }
-      if (complete) await file.delete();
-    }
-  }
 
   @override
   Future<Map<String, Object>> getAll() => getAllWithPrefix(_prefix);

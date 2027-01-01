@@ -177,6 +177,8 @@ class CourseProvider with ChangeNotifier {
 
   final _widgetChannel = MethodChannel('com.twt.service/widget');
 
+  void refreshWidgetDisplay() => unawaited(syncOhosScheduleWidget(this));
+
   Future<void> _refreshScheduleWidget() => isOhos
       ? syncOhosScheduleWidget(this)
       : _widgetChannel.invokeMethod<void>('refreshScheduleWidget');
@@ -253,7 +255,7 @@ class CourseProvider with ChangeNotifier {
         CourseTable.fromJson(json.decode(CommonPreferences.courseData.value));
     _schoolCourses = table.schoolCourses;
     _customCourses = table.customCourses;
-    unawaited(syncOhosScheduleWidget(this));
+    refreshWidgetDisplay();
     notifyListeners();
   }
 

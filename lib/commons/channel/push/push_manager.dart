@@ -17,18 +17,17 @@ import 'request_push_dialog.dart';
 
 export 'push_intent.dart';
 
-class PushManager extends ChangeNotifier with WidgetsBindingObserver {
-  final Future<bool> Function(String cid, {String? iosUser}) _uploadCid;
+class PushManager extends ChangeNotifier {
+  final Future<bool> Function(String cid, {String? cidUser}) _uploadCid;
 
   PushManager([this._uploadCid = AuthService.updateCid]) {
-    if (isOhos) WidgetsBinding.instance.addObserver(this);
     _pushChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'refreshPushPermission':
           openPush = false;
           break;
         case 'pushCidChanged':
-          if (isOhos) await _syncOhosPush(cidChanged: true);
+          if (isOhos) await _syncOhosPush();
           break;
         default:
           break;
@@ -39,8 +38,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _openPush = Platform.isIOS ? true : false;
   bool _disposed = false;
-  Future<void>? _ohosSync;
-  bool _ohosCidChanged = false;
+  AppLifecycleListener? _ohosLifecycle;
 
   bool get openPush => _openPush;
 
@@ -90,6 +88,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
   // 在用户同意隐私协议后，开启个推
   Future<void> initGeTuiSdk() async {
     if (isOhos) {
+      _ohosLifecycle ??= AppLifecycleListener(onResume: _refreshOhosPush);
       await _refreshOhosPush(initial: true);
       return;
     }
@@ -181,7 +180,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
     if (user.isEmpty) return;
     _iosHomeUser = user;
     final cid = _latestIosCid;
-    if (cid != null) await updateCid(cid, iosUser: user);
+    if (cid != null) await updateCid(cid, cidUser: user);
   }
 
   Future<void> _refreshIosPush() async {
@@ -203,7 +202,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     if (isOhos) {
       _disposed = true;
-      WidgetsBinding.instance.removeObserver(this);
+      _ohosLifecycle?.dispose();
       _pushChannel.setMethodCallHandler(null);
     }
     _iosHomeUser = null;
@@ -217,33 +216,35 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // 首页会随换号重建。由应用级的 PushManager 保留最新一次待绑定请求。
-  ({String user, String cid})? _pendingIosCid;
-  bool _bindingIosCid = false;
+  ({String user, String cid})? _pendingCid;
+  bool _bindingCid = false;
 
-  Future<void> updateCid(String cid, {String? iosUser}) async {
-    if (iosUser == null) return _uploadIfNeeded(cid);
-    if (cid.isEmpty || iosUser.isEmpty || !_isCurrentUser(iosUser)) return;
+  Future<void> updateCid(String cid, {String? cidUser}) async {
+    if (cidUser == null) return _uploadIfNeeded(cid);
+    if (cid.isEmpty || cidUser.isEmpty || !_isCurrentUser(cidUser)) return;
 
-    _pendingIosCid = (user: iosUser, cid: cid);
-    if (_bindingIosCid) return;
+    _pendingCid = (user: cidUser, cid: cid);
+    if (_bindingCid) return;
 
-    _bindingIosCid = true;
+    _bindingCid = true;
     try {
-      while (_pendingIosCid != null) {
-        final pending = _pendingIosCid!;
-        _pendingIosCid = null;
+      while (_pendingCid != null) {
+        final pending = _pendingCid!;
+        _pendingCid = null;
         if (!_isCurrentUser(pending.user)) break;
-        await _uploadIfNeeded(pending.cid, iosUser: pending.user);
+        await _uploadIfNeeded(pending.cid, cidUser: pending.user);
       }
     } finally {
-      _bindingIosCid = false;
+      _bindingCid = false;
     }
   }
 
   bool _isCurrentUser(String user) =>
-      CommonPreferences.isLogin.value && CommonPreferences.userNumber.value == user;
+      CommonPreferences.isLogin.value &&
+      CommonPreferences.userNumber.value == user &&
+      (!isOhos || (!_disposed && CommonPreferences.canPush.value));
 
-  Future<void> _uploadIfNeeded(String cid, {String? iosUser}) async {
+  Future<void> _uploadIfNeeded(String cid, {String? cidUser}) async {
     final user = CommonPreferences.userNumber.value;
     final now = DateTime.now();
     final lastTime = DateTime.tryParse(CommonPreferences.pushTime.value) ??
@@ -253,9 +254,9 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
         now.difference(lastTime).inDays < 3) return;
 
     // 请求发出后服务端绑定可能已改变，只有当前账号上报成功才能恢复缓存。
-    if (iosUser != null) CommonPreferences.pushUser.clear();
-    if (!await _uploadCid(cid, iosUser: iosUser)) return;
-    if (iosUser != null && !_isCurrentUser(iosUser)) return;
+    if (cidUser != null) CommonPreferences.pushUser.clear();
+    if (!await _uploadCid(cid, cidUser: cidUser)) return;
+    if (cidUser != null && !_isCurrentUser(cidUser)) return;
     CommonPreferences.pushCid.value = cid;
     CommonPreferences.pushUser.value = CommonPreferences.userNumber.value;
     CommonPreferences.pushTime.value = DateFormat('yyyy-MM-dd').format(now);
@@ -270,7 +271,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
         case 'open push service success':
           if (isOhos) {
             await CommonPreferences.sharedPref.setBool('can_push', true);
-            unawaited(_syncOhosPush(cidChanged: true));
+            unawaited(_syncOhosPush());
           }
           openPush = true;
           success();
@@ -315,11 +316,6 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_refreshOhosPush());
-  }
-
   Future<void> _refreshOhosPush({bool initial = false}) async {
     final prefs = CommonPreferences.sharedPref;
     final wanted = prefs.getBool('can_push');
@@ -349,58 +345,11 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _syncOhosPush({bool cidChanged = false}) async {
-    if (_disposed) return;
-    final activeSync = _ohosSync;
-    if (activeSync != null) {
-      if (cidChanged) _ohosCidChanged = true;
-      return activeSync;
-    }
-    final nextSync = _syncLatestOhosCid();
-    _ohosSync = nextSync;
-    return nextSync;
-  }
-
-  Future<void> _syncLatestOhosCid() async {
-    try {
-      // 上报期间收到的 CID 变更合并到下一轮，重新读取 SDK 的最新值。
-      do {
-        _ohosCidChanged = false;
-        await _registerOhosCid();
-      } while (_ohosCidChanged && !_disposed);
-    } finally {
-      _ohosSync = null;
-    }
-  }
-
-  Future<void> _registerOhosCid() async {
-    final account = CommonPreferences.userNumber.value;
-    bool canRegister() =>
-        !_disposed &&
-        account.isNotEmpty &&
-        CommonPreferences.isLogin.value &&
-        CommonPreferences.canPush.value &&
-        account == CommonPreferences.userNumber.value;
-
-    if (!canRegister()) return;
-    try {
-      final cid = await _pushChannel.invokeMethod<String>('getCid');
-      if (!canRegister() || cid == null || cid.isEmpty) return;
-      if (cid != CommonPreferences.pushCid.value ||
-          account != CommonPreferences.pushUser.value) {
-        await AuthService.bindPushCid(cid);
-        if (!canRegister()) return;
-        CommonPreferences.pushCid.value = cid;
-        CommonPreferences.pushUser.value = account;
-      }
-    } catch (error, stack) {
-      Log.e(error, stack, 'push');
-    }
-  }
-
-  Future<String?> getLegacyCid() async {
-    if (isOhos) return null;
-    return (await getCid()) ?? '';
+  Future<void> _syncOhosPush() async {
+    final user = CommonPreferences.userNumber.value;
+    if (user.isEmpty || !_isCurrentUser(user)) return;
+    final cid = await getCid();
+    if (cid != null) await updateCid(cid, cidUser: user);
   }
 
   Future<void> getCurrentCanReceivePush(

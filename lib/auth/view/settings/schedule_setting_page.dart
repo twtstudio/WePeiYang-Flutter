@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +5,6 @@ import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
 import 'package:we_pei_yang_flutter/schedule/model/course_provider.dart';
-import 'package:we_pei_yang_flutter/schedule/model/schedule_widget.dart';
 
 import 'app_settings_widgets.dart';
 
@@ -40,8 +37,7 @@ class _ScheduleSettingPageState extends State<ScheduleSettingPage> {
               value: display.nightMode,
               onChanged: (value) {
                 display.nightMode = value;
-                unawaited(
-                    syncOhosScheduleWidget(context.read<CourseProvider>()));
+                context.read<CourseProvider>().refreshWidgetDisplay();
               },
             ),
             AppSettingsToggle(
@@ -50,8 +46,7 @@ class _ScheduleSettingPageState extends State<ScheduleSettingPage> {
               value: display.showExperiment,
               onChanged: (value) {
                 display.showExperiment = value;
-                unawaited(
-                    syncOhosScheduleWidget(context.read<CourseProvider>()));
+                context.read<CourseProvider>().refreshWidgetDisplay();
               },
             ),
             AppSettingsToggle(

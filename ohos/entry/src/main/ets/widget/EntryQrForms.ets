@@ -61,11 +61,11 @@ export class EntryQrForms {
     try {
       const account = await this.account();
       const token = account ? await readSecurePreference('token') : undefined;
+      if (!this.exists(id) || generation !== this.generation) return;
       if (!token) {
-        if (this.exists(id)) await formProvider.updateForm(id, this.binding('signed_out'));
+        await formProvider.updateForm(id, this.binding('signed_out'));
         return;
       }
-      if (!this.exists(id) || generation !== this.generation) return;
       await formProvider.updateForm(id, this.binding('loading'));
       const text = await fetchJsonText(this.endpoint, {
         'Accept': 'application/json', 'Authorization': 'Bearer ' + token,
@@ -73,11 +73,15 @@ export class EntryQrForms {
       const value = JSON.parse(text) as EntryCode;
       if (!this.valid(value)) throw new Error('Invalid campus entry code');
       const stillSignedIn = account === await this.account() && token === await readSecurePreference('token');
-      if (stillSignedIn && this.exists(id) && generation === this.generation) {
-        await formProvider.updateForm(id, this.binding('ready', value));
-        if (token !== await readSecurePreference('token') && this.exists(id)) {
-          await formProvider.updateForm(id, this.binding('empty'));
-        }
+      if (!this.exists(id) || generation !== this.generation) return;
+      // 刷新期间令牌可能已续期，清除 loading 后允许用户重新取码。
+      if (!stillSignedIn) {
+        await formProvider.updateForm(id, this.binding('empty'));
+        return;
+      }
+      await formProvider.updateForm(id, this.binding('ready', value));
+      if (token !== await readSecurePreference('token') && this.exists(id) && generation === this.generation) {
+        await formProvider.updateForm(id, this.binding('empty'));
       }
     } catch (_) {
       if (this.exists(id) && generation === this.generation) await formProvider.updateForm(id, this.binding('failed'));
