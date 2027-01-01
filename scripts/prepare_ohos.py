@@ -1,15 +1,19 @@
-"""Prepare the Flutter OHOS dependency overlay from a resolved Flutter project."""
+"""Activate the OHOS pubspec and resolve dependencies with the OHOS overlay."""
 
 import argparse
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.request import url2pathname
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PUBSPEC = ROOT / "pubspec.yaml"
+OHOS_PUBSPEC = ROOT / "pubspec_ohos.yaml"
+BACKUP = ROOT / "pubspec.yaml.ohos.bak"
 PACKAGE_CONFIG = ROOT / ".dart_tool/package_config.json"
 OVERRIDES = ROOT / "pubspec_overrides.yaml"
 PATCH_DIR = ROOT / ".dart_tool/ohos/flutter_math_fork"
@@ -34,7 +38,7 @@ def find_math_package() -> Path:
 
 
 def inherited_overrides() -> str:
-    pubspec = (ROOT / "pubspec.yaml").read_text(encoding="utf-8")
+    pubspec = OHOS_PUBSPEC.read_text(encoding="utf-8")
     header = re.search(r"(?m)^dependency_overrides:[ \t]*$", pubspec)
     if not header:
         return ""
@@ -65,10 +69,25 @@ def use_sdk_ui(overrides: str) -> str:
     return overrides
 
 
-def prepare() -> None:
-    if OVERRIDES.exists() and not OVERRIDES.read_text(encoding="utf-8").startswith(MARKER):
-        raise ValueError("Keep your existing pubspec_overrides.yaml and add the OHOS override to it manually")
-    source = find_math_package()
+def check_pubspec() -> None:
+    if BACKUP.exists() and PUBSPEC.read_bytes() != OHOS_PUBSPEC.read_bytes():
+        raise ValueError("pubspec.yaml differs from pubspec_ohos.yaml. Reconcile changes before switching.")
+
+
+def pub_get() -> None:
+    subprocess.run([shutil.which("flutter") or "flutter", "pub", "get"], cwd=ROOT, check=True)
+
+
+def prepare_overlay() -> None:
+    overlay = f"{MARKER}\ndependency_overrides:\n{use_sdk_ui(inherited_overrides())}"
+    try:
+        source = find_math_package()
+        if not all((source / name).is_file() for name in PATCH_FILES):
+            raise FileNotFoundError
+    except (FileNotFoundError, StopIteration, json.JSONDecodeError):
+        OVERRIDES.write_text(overlay, encoding="utf-8")
+        pub_get()
+        source = find_math_package()
     if source.resolve() != PATCH_DIR.resolve():
         shutil.copytree(source, PATCH_DIR, dirs_exist_ok=True)
     for name, expected in PATCH_FILES.items():
@@ -79,25 +98,47 @@ def prepare() -> None:
         if count != expected:
             raise ValueError(f"Review platform handling in {name} for this flutter_math_fork version")
         (PATCH_DIR / name).write_text(patched, encoding="utf-8")
-    OVERRIDES.write_text(
-        f"{MARKER}\ndependency_overrides:\n"
-        f"{use_sdk_ui(inherited_overrides())}"
-        "  flutter_math_fork:\n    path: .dart_tool/ohos/flutter_math_fork\n",
-        encoding="utf-8",
-    )
+    overlay += "  flutter_math_fork:\n    path: .dart_tool/ohos/flutter_math_fork\n"
+    OVERRIDES.write_text(overlay, encoding="utf-8")
+    pub_get()
+
+
+def prepare() -> None:
+    check_pubspec()
+    previous = OVERRIDES.read_bytes() if OVERRIDES.exists() else None
+    if previous is not None and not previous.startswith(MARKER.encode()):
+        raise ValueError("Keep your existing pubspec_overrides.yaml and add the OHOS override to it manually")
+    switching = not BACKUP.exists()
+    if switching:
+        shutil.copyfile(PUBSPEC, BACKUP)
+    try:
+        if switching:
+            shutil.copyfile(OHOS_PUBSPEC, PUBSPEC)
+        prepare_overlay()
+    except (Exception, KeyboardInterrupt):
+        if switching:
+            BACKUP.replace(PUBSPEC)
+        if previous is None:
+            OVERRIDES.unlink(missing_ok=True)
+        else:
+            OVERRIDES.write_bytes(previous)
+        raise
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clear", action="store_true", help="Remove the generated overlay.")
+    parser.add_argument("--clear", action="store_true", help="Restore pubspec.yaml and remove the generated overlay.")
     args = parser.parse_args()
     try:
         if args.clear:
+            check_pubspec()
+            if BACKUP.exists():
+                BACKUP.replace(PUBSPEC)
             if OVERRIDES.exists() and OVERRIDES.read_text(encoding="utf-8").startswith(MARKER):
                 OVERRIDES.unlink()
         else:
             prepare()
-    except (OSError, ValueError, StopIteration) as error:
+    except (OSError, ValueError, StopIteration, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 
 

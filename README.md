@@ -46,11 +46,13 @@
 鸿蒙宿主位于 `ohos/`，入口为 `EntryAbility`。各平台共用根目录的
 `lib/`、`assets/` 和应用版本。鸿蒙包名沿用 `com.weipeiyang.cn`。
 
-在 Flutter OHOS SDK 环境下，用根目录的 `pubspec.yaml` 解析依赖后运行
-`python scripts/prepare_ohos.py`，再执行 `flutter pub get` 和 `flutter build hap`。
+在 Flutter OHOS SDK 环境下，运行 `python scripts/prepare_ohos.py`，再执行 `flutter build hap`。
+脚本将主线配置备份到 `pubspec.yaml.ohos.bak`，用 `pubspec_ohos.yaml` 替换 `pubspec.yaml`，
+并自动执行 `flutter pub get`。若无法定位公式渲染依赖，脚本会在生成兼容副本前额外解析一次依赖。
 脚本在 `.dart_tool/ohos/` 生成公式渲染依赖的兼容副本，并将独立的 Material 和
 Cupertino 依赖接到鸿蒙 SDK 自带的组件。运行
-`python scripts/prepare_ohos.py --clear` 可清除脚本生成的依赖覆盖文件。
+`python scripts/prepare_ohos.py --clear` 恢复主线配置并清除脚本生成的依赖覆盖文件，
+再执行 `flutter pub get`。提交代码前请先恢复主线配置。
 
 鸿蒙通过 `@getui/push` 获取个推 CID，并和 Android 一样向 `notification/cid`
 提交 `cid`。发布时在 `ohos/entry/src/main/module.json5` 配置
