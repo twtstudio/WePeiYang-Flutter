@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:we_pei_yang_flutter/auth/auth_router.dart';
 import 'package:we_pei_yang_flutter/commons/channel/push/push_manager.dart';
@@ -76,7 +78,6 @@ class _GeneralSettingPageState extends State<GeneralSettingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final openPush = context.select((PushManager manager) => manager.openPush);
     return AppSettingsPage(
       title: '应用设置',
       children: [
@@ -113,12 +114,16 @@ class _GeneralSettingPageState extends State<GeneralSettingPage> {
         AppSettingsSection(
           title: '通知与体验',
           children: [
-            AppSettingsToggle(
-              title: '消息通知',
-              subtitle: '论坛与信箱推送',
-              value: openPush,
-              onChanged: _changePush,
-            ),
+            if (defaultTargetPlatform == TargetPlatform.iOS)
+              const _IosNotificationSettings()
+            else
+              AppSettingsToggle(
+                title: '消息通知',
+                subtitle: '论坛与信箱推送',
+                value:
+                    context.select((PushManager manager) => manager.openPush),
+                onChanged: _changePush,
+              ),
             AppSettingsLink(
               title: '动画',
               subtitle: '动画速度、返回动画',
@@ -146,4 +151,64 @@ class _GeneralSettingPageState extends State<GeneralSettingPage> {
       ],
     );
   }
+}
+
+/// iOS 的通知授权由系统设置管理，与个推连接或 CID 绑定无关。
+class _IosNotificationSettings extends StatefulWidget {
+  const _IosNotificationSettings();
+
+  @override
+  State<_IosNotificationSettings> createState() =>
+      _IosNotificationSettingsState();
+}
+
+class _IosNotificationSettingsState extends State<_IosNotificationSettings> {
+  late Future<PermissionStatus> _status;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = Permission.notification.status;
+    _lifecycle = AppLifecycleListener(
+      onResume: () => setState(() {
+        _status = Permission.notification.status;
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      if (await openAppSettings()) return;
+    } on Exception {
+      // 和系统返回 false 一样，保留真实的授权状态，仅提示无法打开。
+    }
+    if (mounted) ToastProvider.error('无法打开系统设置');
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PermissionStatus>(
+        future: _status,
+        builder: (context, snapshot) => AppSettingsLink(
+          title: '消息通知',
+          subtitle: '前往系统设置管理论坛与信箱通知',
+          value: snapshot.connectionState != ConnectionState.done
+              ? '读取中'
+              : switch (snapshot.data) {
+                  PermissionStatus.granted => '已开启',
+                  PermissionStatus.provisional => '临时允许',
+                  PermissionStatus.denied => '尚未询问',
+                  PermissionStatus.permanentlyDenied => '已关闭',
+                  PermissionStatus.restricted => '受限',
+                  _ => '状态未知',
+                },
+          onTap: _openSettings,
+        ),
+      );
 }

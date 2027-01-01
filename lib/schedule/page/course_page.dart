@@ -260,9 +260,9 @@ class _TitleWidget extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(left: 8.w, top: 4.h),
             child: Builder(builder: (context) {
-              var currentWeek =
-                  context.select<CourseProvider, int>((p) => p.currentWeek);
-              return Text('WEEK $currentWeek',
+              final week =
+                  context.select<CourseProvider, int>((p) => p.selectedWeek);
+              return Text('WEEK $week',
                   style: TextUtil.base.Swis.bold.sp(12).bright(context));
             }),
           ),

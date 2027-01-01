@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:we_pei_yang_flutter/commons/local/animation_provider.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
 
 import 'app_settings_widgets.dart';
 
@@ -20,8 +20,6 @@ class AnimationSettingPage extends StatefulWidget {
 
 class _AnimationSettingPageState extends State<AnimationSettingPage> {
   static const _deviceChannel = MethodChannel('com.twt.service/device_info');
-  static const _speeds = [0.1, 0.5, 1.0, 1.5, 2.0];
-  static const _speedNames = ['极快', '较快', '正常', '较慢', '极慢'];
 
   bool _supportsPredictiveBack = false;
 
@@ -48,6 +46,8 @@ class _AnimationSettingPageState extends State<AnimationSettingPage> {
   Widget build(BuildContext context) {
     final animation = context.watch<AnimationProvider>();
     final speedIndex = animation.speedIndex;
+    const speeds = AnimationProvider.speeds;
+    final speedLabel = speeds[speedIndex].label;
     return AppSettingsPage(
       title: '动画',
       children: [
@@ -55,23 +55,24 @@ class _AnimationSettingPageState extends State<AnimationSettingPage> {
           children: [
             AppSettingsRow(
               title: '动画速度',
-              subtitle: _speedNames[speedIndex],
+              subtitle: speedLabel,
               trailing: SizedBox(
                 width: 152.w,
-                child: Slider(
-                  value: speedIndex.toDouble(),
-                  max: (_speeds.length - 1).toDouble(),
-                  divisions: _speeds.length - 1,
-                  label: _speedNames[speedIndex],
-                  semanticFormatterCallback: (value) =>
-                      _speedNames[value.round()],
-                  activeColor: WpyTheme.of(context).primary,
-                  onChanged: (value) {
-                    final index = value.round();
-                    animation.speed = _speeds[index];
-                    animation.speedIndex = index;
-                    timeDilation = _speeds[index];
-                  },
+                child: MediaQuery(
+                  // Slider 气泡按全局坐标判断是否越界，分栏时也需要完整窗口尺寸
+                  data: MediaQuery.of(context).copyWith(
+                    size: AdaptiveViewport.of(context).window,
+                  ),
+                  child: Slider(
+                    value: speedIndex.toDouble(),
+                    max: (speeds.length - 1).toDouble(),
+                    divisions: speeds.length - 1,
+                    label: speedLabel,
+                    semanticFormatterCallback: (value) =>
+                        speeds[value.round()].label,
+                    activeColor: WpyTheme.of(context).primary,
+                    onChanged: (value) => animation.speedIndex = value.round(),
+                  ),
                 ),
               ),
             ),

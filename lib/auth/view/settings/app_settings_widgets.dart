@@ -229,7 +229,7 @@ class AppSettingsToggle extends StatelessWidget {
             value: value,
             onChanged: onChanged,
             activeThumbColor: theme.get(WpyColorKey.primaryBackgroundColor),
-            activeTrackColor: theme.primary,
+            activeTrackColor: theme.get(WpyColorKey.primaryActionColor),
             inactiveThumbColor: theme.get(WpyColorKey.oldHintColor),
             inactiveTrackColor: theme.get(WpyColorKey.oldSwitchBarColor),
           ),

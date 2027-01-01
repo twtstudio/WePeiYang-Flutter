@@ -79,26 +79,15 @@ class LakeDialogWidget extends Dialog {
   }
 
   Widget _buildBottomButtonGroup() {
-    var widgets = <Widget>[];
-    if (cancelText.isNotEmpty) widgets.add(_buildBottomCancelButton());
-    if (confirmText.isNotEmpty && confirmText.isNotEmpty)
-      widgets.add(_buildBottomOnline());
-    if (confirmText.isNotEmpty && confirmText.isNotEmpty)
-      widgets.add(SizedBox(width: 30.w));
-    if (confirmText.isNotEmpty) widgets.add(_buildBottomPositiveButton());
-
-    return Flex(
-      direction: Axis.horizontal,
-      children: widgets,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (cancelText.isNotEmpty) _buildBottomCancelButton(),
+        if (cancelText.isNotEmpty && confirmText.isNotEmpty)
+          SizedBox(width: 30.w),
+        if (confirmText.isNotEmpty) _buildBottomPositiveButton(),
+      ],
     );
-  }
-
-  Widget _buildBottomOnline() {
-    return Builder(
-        builder: (context) => Container(
-              color: WpyTheme.of(context)
-                  .get(WpyColorKey.secondaryBackgroundColor),
-            ));
   }
 
   Widget _buildBottomCancelButton() {

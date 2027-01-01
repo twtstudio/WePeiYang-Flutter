@@ -12,8 +12,9 @@ import '../../../commons/widgets/w_button.dart';
 class PrivacyDialog extends Dialog {
   final ValueNotifier? check;
   final String result;
+  final bool confirmStartup;
 
-  PrivacyDialog(this.result, {this.check});
+  PrivacyDialog(this.result, {this.check, this.confirmStartup = false});
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +89,7 @@ class PrivacyDialog extends Dialog {
         children: [
           WButton(
             onPressed: () {
+              if (confirmStartup) return Navigator.pop(context, false);
               _Quit();
             },
             child: Container(
@@ -99,6 +101,7 @@ class PrivacyDialog extends Dialog {
           ),
           WButton(
             onPressed: () async {
+              if (confirmStartup) return Navigator.pop(context, true);
               await UmengCommonSdk.initCommon();
               Navigator.pop(context);
             },

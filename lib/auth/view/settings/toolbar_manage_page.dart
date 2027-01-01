@@ -315,6 +315,7 @@ class _ToolbarManagePageState extends State<ToolbarManagePage> {
                   AnimatedAppear(
                     duration: Duration(milliseconds: 300),
                     child: ReorderableBuilder(
+                      enableScrollingWhileDragging: false,
                       dragChildBoxDecoration: BoxDecoration(),
                       children: [
                         for (int i = 0; i < order.length; i++)
@@ -347,14 +348,15 @@ class _ToolbarManagePageState extends State<ToolbarManagePage> {
                       },
                       onReorderPositions:
                           (List<ReorderUpdateEntity> orderUpdateEntities) {
-                        for (final orderUpdateEntity in orderUpdateEntities) {
-                          final _displayTool =
-                              order.removeAt(orderUpdateEntity.oldIndex);
-                          order.insert(
-                              orderUpdateEntity.newIndex, _displayTool);
-                          CommonPreferences.displayOrder.value =
-                              order.join(',');
-                        }
+                        setState(() {
+                          for (final orderUpdateEntity in orderUpdateEntities) {
+                            final _displayTool =
+                                order.removeAt(orderUpdateEntity.oldIndex);
+                            order.insert(
+                                orderUpdateEntity.newIndex, _displayTool);
+                          }
+                        });
+                        CommonPreferences.displayOrder.value = order.join(',');
                       },
                     ),
                   ),

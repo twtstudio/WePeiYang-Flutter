@@ -18,16 +18,24 @@ struct PushData: Codable {
 
 extension AppDelegate {
     // [ GTSDK回调 ] 已注册客户端
+    @objc(GeTuiSdkDidRegisterClient:)
     func geTuiSdkDidRegisterClient(_ clientId: String) {
-        print("[ GTSDK回调 ] 已注册客户端，本机cid: \(clientId)")
+        DispatchQueue.main.async {
+            self.notifyClientId(clientId)
+        }
     }
     
     // [ GTSDK回调 ] 状态通知
+    @objc(GeTuiSDkDidNotifySdkState:)
     func geTuiSDkDidNotifySdkState(_ status: SdkStatus) {
-        print("[ GTSDK回调 ] 状态通知: \(status.description)")
+        guard status == .started else { return }
+        DispatchQueue.main.async {
+            self.notifyClientId()
+        }
     }
     
     // [ GTSDK回调 ] SDK错误反馈
+    @objc(GeTuiSdkDidOccurError:)
     func geTuiSdkDidOccurError(_ error: Error) {
         print("[ GTSDK回调 ] SDK错误反馈: \(error.localizedDescription)")
     }
@@ -92,19 +100,11 @@ extension AppDelegate {
         // 获取通知中心实例
         let center = UNUserNotificationCenter.current()
 
-        // 请求授权以显示通知
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { (granted, error) in
-            if granted {
-                // 发送通知请求
-                center.add(request) { (error) in
-                    if let error = error {
-                        print("发送通知失败：\(error.localizedDescription)")
-                    } else {
-                        print("通知已发送")
-                    }
-                }
-            } else {
-                print("用户未授权显示通知")
+        // 通知授权只在进入首页时请求，透传消息不能再次触发弹窗。
+        center.getNotificationSettings { settings in
+            guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
+            center.add(request) { error in
+                if let error = error { print("发送通知失败：\(error.localizedDescription)") }
             }
         }
     }

@@ -128,6 +128,7 @@ class CommonPreferences {
   static final showMap = PrefsBean<bool>('showMap', false); // 首页不显示考表
   static final showXiaotianTab = PrefsBean<bool>('showXiaotianTab', true);
   static final showXiaotianTabNotifier = ValueNotifier<bool>(true);
+  static final animationSpeedIndex = PrefsBean<int>('animationSpeedIndex', 2);
   static final predictiveBack = PrefsBean<bool>('predictiveBack', false);
   static final predictiveBackNotifier = ValueNotifier<bool>(false);
 

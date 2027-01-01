@@ -27,6 +27,7 @@ import 'auth/network/auth_service.dart';
 import 'auth/network/message_service.dart';
 import 'auth/network/splash_service.dart';
 import 'auth/view/message/message_router.dart';
+import 'auth/view/privacy/privacy_dialog.dart';
 import 'commons/channel/local_setting/local_setting.dart';
 import 'commons/channel/push/push_manager.dart';
 import 'commons/channel/remote_config/remote_config_manager.dart';
@@ -173,6 +174,7 @@ void main() async {
 
 String _shortcutActionType = "";
 String _shortcutResumeActionType = "";
+bool _iosPrivacyConfirmed = false;
 
 String? _routeForShortcutAction(String actionType) {
   return switch (actionType) {
@@ -322,7 +324,8 @@ class WePeiYangAppState extends State<WePeiYangApp>
       WbyFontLoader.initFonts();
       ToastProvider.init(baseContext);
       TextUtil.init(baseContext);
-      if (CommonPreferences.token.value != '') {
+      // iOS 要等本次隐私授权完成；其他平台仍在首帧刷新。
+      if (!Platform.isIOS && CommonPreferences.token.value != '') {
         LakeTokenManager().refreshToken();
       }
     });
@@ -341,7 +344,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (Platform.isIOS) {
+      if (Platform.isIOS && _iosPrivacyConfirmed) {
         final shortcutRoute =
             _routeForShortcutAction(_shortcutResumeActionType);
         if (shortcutRoute != null) {
@@ -375,7 +378,7 @@ class WePeiYangAppState extends State<WePeiYangApp>
         ChangeNotifierProvider(create: (_) => GPANotifier()),
         ChangeNotifierProvider(create: (_) => PushManager()),
         ChangeNotifierProvider(create: (_) => UpdateManager()),
-        ChangeNotifierProvider(create: (_) => AnimationProvider()),
+        ChangeNotifierProvider(lazy: false, create: (_) => AnimationProvider()),
         ChangeNotifierProvider(create: (_) => xiaotianChatState()),
         ...scheduleProviders,
         ...studyroomProviders,
@@ -540,21 +543,21 @@ class _SplashScreenState extends State<SplashScreen> {
     });
   }
 
-  /// 远程开屏图：复用 haitang 的 banner 接口，取第一张 picUrl。
-  /// 拉不到 / 未配置 / 网络环境不可达（如校园网外）都属预期内 ——
-  /// 静默保留本地默认图，不上报、不阻塞启动。
   Future<void> _loadSplashIcon() async {
     try {
-      final banners =
-          await SplashService.getBanner().timeout(const Duration(seconds: 3));
-      if (!mounted || banners.isEmpty) return;
+      final url = await SplashService.getSplashUrl(
+        isDarkMode: WpyTheme.of(context).brightness == Brightness.dark,
+      );
+      if (!mounted || _hasNavigated || url == null || url.isEmpty) return;
 
-      final url = banners.first.picUrl.trim();
-      if (url.isEmpty) return;
-
-      // 先把网络图预缓存好再切换，避免开屏先闪一下占位图。
-      await precacheImage(CachedNetworkImageProvider(url), context);
-      if (!mounted) return;
+      // precacheImage失败时也会完成，只有图片加载成功才切换
+      var failed = false;
+      await precacheImage(
+        CachedNetworkImageProvider(url),
+        context,
+        onError: (_, __) => failed = true,
+      );
+      if (!mounted || _hasNavigated || failed) return;
       setState(() => _remoteUrl = url);
     } catch (_) {
       // 忽略：保持本地默认开屏图。
@@ -637,7 +640,50 @@ class _SplashScreenState extends State<SplashScreen> {
     return true;
   }
 
+  Future<void> _confirmIosPrivacy() async {
+    while (mounted) {
+      try {
+        if (await UmengCommonSdk.initIosIfAccepted()) return;
+        final policy = await rootBundle.loadString('privacy/privacy_content.md');
+        if (!mounted) return;
+        final accepted = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => PrivacyDialog(policy, confirmStartup: true),
+        );
+        if (accepted == false) exit(0);
+        if (accepted == true && await UmengCommonSdk.acceptIosPrivacy()) return;
+      } on Exception catch (error, stack) {
+        Log.e(error, stack, 'iOS privacy');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          content: const Text('无法确认隐私授权，请重试。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _appInitProcess() async {
+    if (Platform.isIOS) {
+      await _confirmIosPrivacy();
+      if (!mounted) return;
+      _iosPrivacyConfirmed = true;
+      // 避免登录页再次展示历史弹窗。此字段不作为 iOS 授权依据。
+      CommonPreferences.firstPrivacy.value = false;
+      if (CommonPreferences.token.value != '') {
+        LakeTokenManager().refreshToken();
+      }
+    }
     // 检查更新
     context.read<UpdateManager>().checkUpdate();
 
@@ -669,9 +715,18 @@ class _SplashScreenState extends State<SplashScreen> {
           if (CommonPreferences.account.value != '' &&
               CommonPreferences.password.value != '') {
             /// 如果存过账密，尝试用账密刷新token，无论成功与否均进入主页
+            // 自动登录回调可能晚于启动页销毁，先保留应用级的 iOS 推送管理器。
+            final iosPush =
+                Platform.isIOS && mounted ? context.read<PushManager>() : null;
             AuthService.pwLogin(CommonPreferences.account.value,
                 CommonPreferences.password.value,
-                onResult: (_) {}, onFailure: (_) {});
+                onResult: (_) {
+                  if (iosPush == null) return;
+                  unawaited(iosPush.resumeIosCidBinding().catchError((Object e) {
+                    debugPrint('iOS 推送补绑失败：${e.runtimeType}');
+                  }));
+                },
+                onFailure: (_) {});
           }
           _navigateHome();
         },

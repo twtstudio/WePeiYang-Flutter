@@ -16,9 +16,10 @@ class AnimatedActiveCourse extends StatelessWidget {
   final bool _hide;
   final bool _warning;
   final bool isSinglePeriod;
+  final bool animate;
 
   AnimatedActiveCourse(this._pairs, this._hide, this._warning,
-      {this.isSinglePeriod = false});
+      {this.isSinglePeriod = false, this.animate = true});
 
   _activeNameStyle(context) => TextUtil.base.bright(context).bold.sp(11);
 
@@ -47,7 +48,6 @@ class AnimatedActiveCourse extends StatelessWidget {
     var detail = Container(
       margin:
           EdgeInsets.symmetric(horizontal: horStep / 2, vertical: verStep / 2),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -80,13 +80,17 @@ class AnimatedActiveCourse extends StatelessWidget {
               .withValues(alpha: 0.3),
           child: _hide
               ? Container()
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: _courseContent(context, name, teacher),
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: _courseContent(context, name, teacher),
+                  ),
                 ),
         ),
       ),
     );
+
+    if (!animate) return Opacity(opacity: 0.8, child: detail);
 
     return AnimationExecutor(
       duration: _duration,

@@ -9,6 +9,19 @@ import Flutter
 extension Channel {
     func umengStatisticsHandler() -> FlutterMethodCallHandler {
         return { call, result in
+            guard let app = UIApplication.shared.delegate as? AppDelegate else {
+                return result(FlutterError(code: "NO_APP", message: "Runner is not ready", details: nil))
+            }
+            switch call.method {
+            case "initCommon":
+                return result(app.startAnalyticsIfAccepted())
+            case "acceptPrivacy":
+                app.acceptPrivacy()
+                return result(app.startAnalyticsIfAccepted())
+            default:
+                // Flutter 路由观察器可能在展示隐私协议前就开始上报。
+                guard app.analyticsStarted else { return result(nil) }
+            }
             var dict: [String: Any] = [:]
             if let callDict = call.arguments {
                 dict = callDict as? [String: Any] ?? [:]
@@ -38,8 +51,9 @@ extension Channel {
                 UMAnalyticsSwift.profileSignOff()
                 print("onProfileSignOff")
             default:
-                result(FlutterMethodNotImplemented)
+                return result(FlutterMethodNotImplemented)
             }
+            result(nil)
         }
     }
 }
