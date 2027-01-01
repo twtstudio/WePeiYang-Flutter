@@ -246,13 +246,16 @@ class _PostCardNormalState extends State<PostCardNormal> {
         child: Builder(builder: (context) {
           if (widget.outer) {
             return GestureDetector(
-              onTap: () {
+              onTap: () async {
                 PostCardNormal.lastOpenedPostId = post.id;
-                Navigator.pushNamed(
+                final openedPost = post;
+                await Navigator.pushNamed(
                   context,
                   FeedbackRouter.detail,
                   arguments: post,
                 );
+
+                if (mounted && identical(post, openedPost)) setState(() {});
               },
               child: Container(
                 padding: EdgeInsets.symmetric(vertical: 4, horizontal: 12.h),

@@ -5,7 +5,6 @@ import 'package:dio_cookie_caching_handler/dio_cookie_interceptor.dart';
 import 'package:flutter/material.dart' show Navigator, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:http_parser/http_parser.dart';
-import 'package:we_pei_yang_flutter/auth/model/nacid_info.dart';
 import 'package:we_pei_yang_flutter/commons/network/wpy_dio.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/util/router_manager.dart';
@@ -499,19 +498,6 @@ class AuthService with AsyncTimer {
       await AsyncTimer.runRepeatChecked('updateCid', send);
     }
     return success;
-  }
-
-  static Future<NAcidInfo> checkNuclearAcid() async {
-    try {
-      var rsp = await authDio.get('checkHeSuan');
-      if (rsp.data['result'] == '无核酸')
-        return NAcidInfo(id: -1);
-      else
-        return NAcidInfo.fromJson(rsp.data['result']);
-    } on DioException catch (e) {
-      debugPrint(e.error.toString());
-    }
-    return NAcidInfo(id: -1);
   }
 
   static Future<bool> accountUpgrade() async {

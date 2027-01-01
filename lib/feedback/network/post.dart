@@ -125,14 +125,14 @@ class Post {
         solved = json["solved"] ?? 0,
         title = json["title"] ?? '',
         content = json["content"] ?? '',
-        favCount = json["fav_count"] ?? 0,
+        favCount = max(0, json["fav_count"] as int? ?? 0),
         likeCount = max(0, json["like_count"] as int? ?? 0),
         rating = json["rating"] ?? 0,
         tag = (json["tag"] == null) ? null : Tag.fromJson(json["tag"]),
         floors = (json["floors"] == null)
             ? <Floor>[]
             : List<Floor>.from(json["floors"].map((x) => Floor.fromJson(x))),
-        commentCount = json["comment_count"] ?? 0,
+        commentCount = max(0,json["comment_count"] as int? ?? 0),
         isLike = json["is_like"] ?? false,
         isDis = json["is_dis"] ?? false,
         isFav = json["is_fav"] ?? false,

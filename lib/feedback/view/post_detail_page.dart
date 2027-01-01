@@ -51,13 +51,15 @@ enum DetailPageStatus {
 
 // ignore: must_be_immutable
 class PostDetailPage extends StatefulWidget {
+  final Post originalPost;
   Post post;
   int? changeId;
 
   double get searchBarHeight => 42.h;
   bool? split = false;
 
-  PostDetailPage(this.post, {this.split, this.changeId});
+  PostDetailPage(this.originalPost, {this.split, this.changeId})
+      : post = originalPost;
 
   @override
   _PostDetailPageState createState() => _PostDetailPageState();
@@ -931,10 +933,17 @@ class _PostDetailPageState extends State<PostDetailPage>
                     .get(WpyColorKey.secondaryBackgroundColor));
       })(),
       child: PopScope(
-        canPop: true,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          Navigator.pop(context, widget.post);
+          // 系统返回可能没有路由返回值，直接同步到列表传入的帖子。
+          final post = widget.post;
+          final original = widget.originalPost;
+          if (!didPop || original.id != post.id) return;
+          original.isLike = post.isLike;
+          original.likeCount = post.likeCount;
+          original.isDis = post.isDis;
+          original.isFav = post.isFav;
+          original.favCount = post.favCount;
+          original.commentCount = post.commentCount;
         },
         child: GestureDetector(
           child: Padding(
