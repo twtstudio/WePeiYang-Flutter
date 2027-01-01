@@ -21,10 +21,14 @@ void main() {
     addTearDown(() => PathProviderPlatform.instance = previous);
   });
 
-  for (final relogin in [true, false]) {
-    final description = relogin
-        ? '同账号重新登录后，旧 CID 请求返回 40005 时保留首页'
-        : '当前会话的 CID 请求返回 40005 时跳转登录页';
+  for (final (scenario, user, token, loggedIn) in [
+    ('同账号重新登录', 'A', 'new', true),
+    ('切换账号', 'B', 'original', true),
+    ('退出登录', 'A', 'original', false),
+    ('当前会话', 'A', 'original', true),
+  ]) {
+    final expected = scenario == '当前会话' ? '登录页' : '首页';
+    final description = '$scenario，CID 请求返回 40005 后显示$expected';
     testWidgets(description, (tester) async {
       SharedPreferences.setMockInitialValues({});
       await CommonPreferences.init();
@@ -40,7 +44,9 @@ void main() {
       final dio = Dio();
       dio.interceptors.add(AuthDio().errorInterceptor!);
       dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
-        if (relogin) CommonPreferences.token.value = 'new';
+        CommonPreferences.userNumber.value = user;
+        CommonPreferences.token.value = token;
+        CommonPreferences.isLogin.value = loggedIn;
         handler.resolve(
           Response(requestOptions: request, data: {'error_code': 40005}),
           true,
@@ -48,11 +54,11 @@ void main() {
       }));
 
       final result = dio.post('notification/cid',
-          options: Options(extra: {'iosCidUser': 'A'}));
+          options: Options(extra: {'cidUser': 'A'}));
       final rejected = expectLater(result, throwsA(isA<WpyDioException>()));
       await tester.pumpAndSettle();
       await rejected;
-      expect(find.text(relogin ? '首页' : '登录页'), findsOneWidget);
+      expect(find.text(expected), findsOneWidget);
     });
   }
 
@@ -83,7 +89,7 @@ void main() {
           ),
           true);
     }));
-    final tag = Options(extra: {'iosCidUser': 'A'});
+    final tag = Options(extra: {'cidUser': 'A'});
     Future<void> reject(String path, [Options? options]) async {
       final rejected = expectLater(
           dio.post(path, options: options), throwsA(isA<WpyDioException>()));
