@@ -66,3 +66,5 @@ dev.keystore
 .codex
 linux/flutter/generated_plugins.cmake
 macos/Flutter/GeneratedPluginRegistrant.swift
+
+ohos/.sign/sign-config.json5

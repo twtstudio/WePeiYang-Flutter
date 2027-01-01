@@ -40,11 +40,10 @@ export class PushHandler implements MethodCallHandler {
           result.success(await notificationManager.isNotificationEnabled()
             ? 'open push service success' : 'refuse open push');
           break;
+        case 'getCurrentCanReceivePush':
+          result.success(await notificationManager.isNotificationEnabled());
+          break;
         case 'getCid':
-          if (!await notificationManager.isNotificationEnabled()) {
-            result.success(null);
-            break;
-          }
           result.success(await this.getCid());
           break;
         case 'turnOffPushService':
@@ -79,7 +78,6 @@ export class PushHandler implements MethodCallHandler {
     this.generation++;
     this.pushRequested = false;
     this.pendingClicks = [];
-    await this.initializing?.catch(() => '');
     if (this.initialized) GetuiPush.turnOffPush();
   }
 
@@ -98,10 +96,11 @@ export class PushHandler implements MethodCallHandler {
     }
   }
 
-  private async getCid(): Promise<string> {
-    if (this.detached) return '';
-    this.pushRequested = true;
+  private async getCid(): Promise<string | null> {
     const generation = this.generation;
+    if (!await notificationManager.isNotificationEnabled()) return null;
+    if (this.detached || generation !== this.generation) return '';
+    this.pushRequested = true;
     if (!this.initialized) {
       if (!this.initializing) this.initializing = this.initialize();
       try {
@@ -139,10 +138,8 @@ export class PushHandler implements MethodCallHandler {
         GetuiPush.initialize({
           context: this.context,
           onSuccess: (cid: string) => {
-            if (finished) {
-              if (!this.pushRequested) GetuiPush.turnOffPush();
-              return;
-            }
+            if (!this.pushRequested) GetuiPush.turnOffPush();
+            if (finished) return;
             finished = true;
             clearTimeout(timeout);
             this.initialized = true;

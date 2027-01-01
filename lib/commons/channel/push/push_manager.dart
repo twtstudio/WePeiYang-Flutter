@@ -98,7 +98,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
   // TODO: iOS逻辑还可以完善
   Future<void> initGeTuiSdk() async {
     if (isOhos) {
-      await _syncOhosPush();
+      await _refreshOhosPush(initial: true);
       return;
     }
     if (Platform.isAndroid) {
@@ -153,14 +153,9 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
         case 'open push service success':
           if (isOhos) {
             await CommonPreferences.sharedPref.setBool('can_push', true);
-            await _syncOhosPush();
-            if (!openPush) {
-              failure();
-              return;
-            }
-          } else {
-            openPush = true;
+            unawaited(_syncOhosPush(cidChanged: true));
           }
+          openPush = true;
           success();
           break;
         case 'refuse open push':
@@ -194,7 +189,6 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
       if (isOhos) {
         // 先撤销推送意愿，让正在执行的同步在下一次检查时退出。
         await CommonPreferences.sharedPref.setBool('can_push', false);
-        await _ohosSync;
       }
       await _pushChannel.invokeMethod("turnOffPushService");
       openPush = false;
@@ -206,7 +200,36 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_syncOhosPush());
+    if (state == AppLifecycleState.resumed) unawaited(_refreshOhosPush());
+  }
+
+  Future<void> _refreshOhosPush({bool initial = false}) async {
+    final prefs = CommonPreferences.sharedPref;
+    final wanted = prefs.getBool('can_push');
+    if (wanted == false || (wanted == null && !initial)) {
+      openPush = false;
+      return;
+    }
+    try {
+      final enabled =
+          await _pushChannel.invokeMethod<bool>('getCurrentCanReceivePush');
+      if (_disposed || enabled == null || prefs.getBool('can_push') != wanted) {
+        return;
+      }
+      if (wanted == null || !enabled) {
+        await prefs.setBool('can_push', enabled);
+      }
+      openPush = enabled;
+      if (enabled) {
+        unawaited(_syncOhosPush());
+      } else if (wanted == null) {
+        showRequestNotificationDialog();
+      } else {
+        await _pushChannel.invokeMethod('turnOffPushService');
+      }
+    } catch (error, stack) {
+      Log.e(error, stack, 'push');
+    }
   }
 
   Future<void> _syncOhosPush({bool cidChanged = false}) async {
@@ -242,17 +265,10 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
         CommonPreferences.canPush.value &&
         account == CommonPreferences.userNumber.value;
 
-    if (!canRegister()) {
-      openPush = false;
-      return;
-    }
+    if (!canRegister()) return;
     try {
-      final cid = await getCid();
-      if (!canRegister()) return;
-      if (cid == null || cid.isEmpty) {
-        openPush = false;
-        return;
-      }
+      final cid = await _pushChannel.invokeMethod<String>('getCid');
+      if (!canRegister() || cid == null || cid.isEmpty) return;
       if (cid != CommonPreferences.pushCid.value ||
           account != CommonPreferences.pushUser.value) {
         await AuthService.bindPushCid(cid);
@@ -260,9 +276,7 @@ class PushManager extends ChangeNotifier with WidgetsBindingObserver {
         CommonPreferences.pushCid.value = cid;
         CommonPreferences.pushUser.value = account;
       }
-      openPush = true;
     } catch (error, stack) {
-      openPush = false;
       Log.e(error, stack, 'push');
     }
   }
