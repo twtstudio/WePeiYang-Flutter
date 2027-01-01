@@ -150,7 +150,7 @@ class _TjuBindPageState extends State<TjuBindPage> {
                       primaryColor:
                           WpyTheme.of(context).get(WpyColorKey.oldActionColor)),
                   child: TextField(
-                    keyboardType: TextInputType.text,
+                    keyboardType: TextInputType.visiblePassword,
                     autocorrect: false,
                     enableSuggestions: false,
                     autofillHints: const [AutofillHints.password],
