@@ -1167,7 +1167,7 @@ class _ImagesGridViewState extends State<ImagesGridView> {
     return Stack(fit: StackFit.expand, children: [
       WButton(
         onPressed: () => Navigator.pushNamed(
-            context, FeedbackRouter.forumLocalImageView,
+            context, FeedbackRouter.localImageView,
             arguments: LocalImageViewPageArgs(data, [], length, index)),
         child: Container(
           width: double.infinity,

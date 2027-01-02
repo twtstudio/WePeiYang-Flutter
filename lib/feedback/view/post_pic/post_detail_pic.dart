@@ -142,7 +142,7 @@ class _InnerSinglePostPicState extends State<InnerSinglePostPic> {
           child: GestureDetector(
             onTap: () => Navigator.pushNamed(
               context,
-              FeedbackRouter.forumImageView,
+              FeedbackRouter.imageView,
               arguments:
                   ImageViewPageArgs([widget.imgUrl], 1, 0, true),
             ),
@@ -177,7 +177,7 @@ class _InnerSinglePostPicState extends State<InnerSinglePostPic> {
             GestureDetector(
               onTap: () => Navigator.pushNamed(
                 context,
-                FeedbackRouter.forumImageView,
+                FeedbackRouter.imageView,
                 arguments:
                     ImageViewPageArgs([widget.imgUrl], 1, 0, true),
               ),
@@ -246,7 +246,7 @@ class _InnerSinglePostPicState extends State<InnerSinglePostPic> {
       child: GestureDetector(
         onTap: () => Navigator.pushNamed(
           context,
-          FeedbackRouter.forumImageView,
+          FeedbackRouter.imageView,
           arguments:
               ImageViewPageArgs([widget.imgUrl], 1, 0, false),
         ),
