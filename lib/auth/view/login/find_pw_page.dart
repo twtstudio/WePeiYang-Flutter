@@ -23,13 +23,19 @@ class FindPwWidget extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _OptionTile(
-          icon: Icons.support_agent_rounded,
+          icon: Icons.badge_outlined,
           title: '账号未绑定手机号',
-          subtitle: '联系辅导员或天外天用户社区',
-          onTap: () => showDialog(
+          subtitle: '通过学工号和身份证号重置密码',
+          onTap: () async {
+            final success = await showDialog<bool>(
               context: context,
-              barrierDismissible: true,
-              builder: (BuildContext context) => FindPwDialog()),
+              barrierDismissible: false,
+              builder: (_) => const FindPwDialog(),
+            );
+            if (success == true && context.mounted) {
+              Navigator.pushNamed(context, AuthRouter.resetDone);
+            }
+          },
         ),
       ],
     );

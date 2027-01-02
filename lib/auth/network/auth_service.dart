@@ -11,6 +11,7 @@ import 'package:we_pei_yang_flutter/commons/util/router_manager.dart';
 import 'package:we_pei_yang_flutter/main.dart';
 
 class AuthDio extends DioAbstract {
+  static const _basicResetPath = 'password/resetByBasicInfo';
   static const APP_KEY = "banana";
   static const APP_SECRET = "37b590063d593716405a2c5a382b1130b28bf8a7";
   static const DOMAIN = "weipeiyang.twt.edu.cn";
@@ -44,7 +45,9 @@ class AuthDio extends DioAbstract {
         if (cidUser is String && _cidPaused(cidUser)) {
           return handler.reject(WpyDioException(error: '推送绑定等待重新登录'));
         }
-        options.headers['token'] = CommonPreferences.token.value;
+        if (options.path != _basicResetPath) {
+          options.headers['token'] = CommonPreferences.token.value;
+        }
         return handler.next(options);
       }, onResponse: (response, handler) {
         var code = response.data['error_code'] ?? -1;
@@ -142,6 +145,25 @@ class AuthService with AsyncTimer {
         onFailure(e);
       }
     });
+  }
+
+  static Future<void> resetPwByBasicInfo({
+    required String userNumber,
+    required String idNumber,
+    required String newPassword,
+  }) async {
+    await authDio.post(
+      AuthDio._basicResetPath,
+      data: {
+        'userNumber': userNumber.trim(),
+        'idNumber': idNumber.trim(),
+        'newPassword': newPassword,
+      },
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        followRedirects: false,
+      ),
+    );
   }
 
   /// 忘记密码时，使用手机号修改密码
