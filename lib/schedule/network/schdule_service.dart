@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonEncode;
+
 import 'package:flutter/foundation.dart';
 import 'package:we_pei_yang_flutter/commons/extension/extensions.dart';
 import 'package:we_pei_yang_flutter/commons/network/classes_service.dart';
@@ -26,35 +28,76 @@ class ScheduleService {
     _log('Starting to fetch courses...');
 
     try {
-      final courseList = <Course>[];
-      _log('STEP 1: Getting major courses');
-
-      // 获取主修课程
-      final majorCourses = await _getDetailTable(false);
-      _log('STEP 1: Major courses fetched, count=${majorCourses.length}');
-
-      courseList.addAll(majorCourses);
-
-      if (ClassesService.hasMinor) {
-        _log('STEP 2: Found minor, getting minor courses...');
-
-        await Future.delayed(Duration(milliseconds: 500)); // 防止过快点击
-        // 获取辅修课程
-        final minorCourses = await _getDetailTable(true);
-        courseList.addAll(minorCourses);
-        await Future.delayed(Duration(milliseconds: 500));
-        _log('STEP 2: Minor courses fetched, count=${minorCourses.length}');
-
-        // 切换为主修，防止gpa获取辅修成绩
-        await _getDetailTable(false);
+      final courses = await _getDetailTable(false);
+      if (ClassesService.hasMinor && !ClassesService.isMaster) {
+        await Future.delayed(const Duration(milliseconds: 500));
+        String? minorError;
+        try {
+          final minorCourses = await _getDetailTable(true);
+          mergeMinorCourses(courses, minorCourses);
+        } on DioException catch (e) {
+          minorError = e.error?.toString();
+          rethrow;
+        } finally {
+          // 考表、实验课共用当前项目。即使辅修请求失败，也要切回主修。
+          await _restoreMajor(minorError);
+        }
       }
-      _log('All courses fetched successfully.');
-
-      onResult(courseList);
+      onResult(courses);
     } on DioException catch (e) {
       _log('Error in fetchCourses: $e');
       onFailure(e);
     }
+  }
+
+  static Future<void> _restoreMajor(String? minorError) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+    try {
+      await _getDetailTable(false);
+    } on DioException catch (e) {
+      _log('Failed to restore major project: $e');
+      throw MajorProjectRestoreException(
+          minorError: minorError, restoreError: e.error?.toString());
+    }
+  }
+
+  /// 主修优先，同一教学班在同一时段只保留尚未出现的周次。
+  @visibleForTesting
+  static void mergeMinorCourses(List<Course> major, List<Course> minor) {
+    final weeksBySlot = <(String, String, String, int, int, int), Set<int>>{};
+    final seenRows = <String>{};
+
+    major.addAll(minor);
+    major.retainWhere((course) {
+      // 缺少教学班信息或尚未排课时，只过滤完全相同的记录。
+      if (course.courseId.isEmpty ||
+          course.classId.isEmpty ||
+          course.arrangeList.isEmpty) {
+        return seenRows.add(jsonEncode(course));
+      }
+
+      final remaining = <Arrange>[];
+      for (final arrange in course.arrangeList) {
+        final slot = (
+          course.courseId,
+          course.classId,
+          course.name,
+          arrange.weekday,
+          arrange.unitList.first,
+          arrange.unitList.last,
+        );
+        final seenWeeks = weeksBySlot[slot] ??= <int>{};
+        final weeks = arrange.weekList.where(seenWeeks.add).toList();
+        if (weeks.length == arrange.weekList.length) {
+          remaining.add(arrange);
+        } else if (weeks.isNotEmpty) {
+          remaining.add(arrange.copyWith(weekList: weeks));
+        }
+      }
+      if (remaining.isEmpty) return false;
+      course.arrangeList = remaining;
+      return true;
+    });
   }
 
   // static _dataQuery() async {
@@ -107,6 +150,12 @@ class ScheduleService {
   //   _hasMinor = res.data.toString().contains("辅修");
   // }
 
+  static void _checkSession(String data) {
+    if (data.contains('统一认证系统') || data.contains('本次会话已经被过期')) {
+      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
+    }
+  }
+
   /// [getMinor] 是否获取辅修课表
   static Future<List<Course>> _getDetailTable(bool getMinor) async {
     final isMaster = ClassesService.isMaster;
@@ -138,10 +187,7 @@ class ScheduleService {
     }
     _log('STEP 5: Received response. Checking session...');
 
-    if (res.data.toString().contains('统一认证系统')) {
-      _log('Error: Session expired.');
-      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
-    }
+    _checkSession(res.data.toString());
     final ids = res.data.toString().find("\"ids\",\"([^\"]+)\"");
     if (ids.isEmpty || semesterId.isEmpty) {
       throw WpyDioException(error: '未获取到课表信息，请重新尝试');
@@ -164,14 +210,24 @@ class ScheduleService {
     return parseCourseHTML(res.data.toString());
   }
 
+  static final _tableBody = RegExp(r'<tbody\b[^>]*>([\s\S]*?)</tbody>');
+
+  // 只有所有表体都已闭合且仅含空白或空行时，才允许清空缓存。
+  static bool _isEmptyTable(String data) {
+    final openingCount = RegExp(r'<tbody\b').allMatches(data).length;
+    final bodies = _tableBody.allMatches(data).toList();
+    if (openingCount == 0 || bodies.length != openingCount) return false;
+
+    final emptyRows = RegExp(r'^\s*(?:<tr>\s*</tr>\s*)*$');
+    return bodies.every((body) => emptyRows.hasMatch(body[1]!));
+  }
+
   /// 解析请求到的html课程数据
   @visibleForTesting
   static List<Course> parseCourseHTML(String data) {
     _log('Parsing HTML data...');
 
-    /// 判断会话是否过期
-    if (data.contains("本次会话已经被过期") || data.contains('统一认证系统'))
-      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
+    _checkSession(data);
 
     try {
       /// 先整理出所有的arrange对象
@@ -213,15 +269,15 @@ class ScheduleService {
         if (notContains) arrangeList.add(arrange);
       });
 
-      /// 下面的[?.]和[return]是本学期没有课程时的空判断
+      final tbody = _tableBody.firstMatch(data)?.group(1);
+      if (tbody == null) throw FormatException('缺少课表');
       List<Course> courseList = [];
-      List<String> trList =
-          data.match(r'(?<=<tbody)[^]*?(?=</tbody>)').split("</tr><tr>");
+      List<String> trList = tbody.split("</tr><tr>");
       trList.forEach((tr) {
         if (tr.isEmpty) return;
         List<String> tdList = tr.matches(r'(?<=<td>)[^]*?(?=</td>)');
         if (tdList.isEmpty) return;
-        var classId = tdList[1].match(r'(?<=>)[0-9]*');
+        final classId = tdList[1].find(r'(?:^|>)\s*(\d+)');
         var courseId = tdList[2];
 
         /// 类似 “体育C 体育舞蹈” 这种有副标题的需要做判断
@@ -274,10 +330,7 @@ class ScheduleService {
       });
       // 空结果
       if (courseList.isEmpty) {
-        final tbody = RegExp(r'<tbody\b[^>]*>([\s\S]*?)</tbody>')
-            .firstMatch(data);
-        if (tbody == null ||
-            tbody.group(1)!.trim().isNotEmpty ||
+        if (!_isEmptyTable(data) ||
             !RegExp(r'\bfillTable\s*\(').hasMatch(data) ||
             data.contains('var teachers')) {
           throw FormatException('无法确认空课表');
@@ -308,17 +361,11 @@ class ScheduleService {
           .get("https://classes.tju.edu.cn/eams/stdExamTable!examTable.action");
       _log('Exam data received. Checking session...');
 
-      if (response.data.toString().contains('统一认证系统')) {
-        throw WpyDioException(error: "办公网绑定失效，请重新绑定");
-      }
+      final data = response.data.toString();
+      _checkSession(data);
       var exams = <Exam>[];
-      String tbody =
-          response.data.toString().match(r'(?<=<tbody)[^]*?(?=</tbody>)');
-
-      if (!tbody.contains('<td>')) {
-        onResult([]);
-        return;
-      }
+      final tbody = _tableBody.firstMatch(data)?.group(1);
+      if (tbody == null) throw FormatException('缺少考表');
       List<String> trList = tbody.split("</tr><tr>");
       trList.forEach((tr) {
         List<String> tdList = tr.matches(r'(?<=<td>)[^]*?(?=</td>)');
@@ -337,6 +384,9 @@ class ScheduleService {
         exams.add(Exam(tdList[0], tdList[1], tdList[2], date, tdList[5],
             tdList[6], tdList[7], tdList[8], ext));
       });
+      if (exams.isEmpty && !_isEmptyTable(data)) {
+        throw FormatException('无法确认空考表');
+      }
       onResult(exams);
     } catch (e) {
       onFailure(

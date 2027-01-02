@@ -122,7 +122,7 @@ class ExperimentService {
     }
     for (var i = 0; i < courseList.length; i++) {
       var course = courseList[i];
-      if (classIdSet.contains(course.classId)) {
+      if (classIdSet.contains(course.classId) && course.arrangeList.isNotEmpty) {
         Arrange arrangeTemplate = course.arrangeList[0];
         for (var exp in expList) {
           // 只有当开放选课为是且为对应课程时才进行课程的替换
