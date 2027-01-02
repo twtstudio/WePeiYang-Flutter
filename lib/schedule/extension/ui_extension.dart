@@ -48,7 +48,6 @@ class AnimatedActiveCourse extends StatelessWidget {
     var detail = Container(
       margin:
           EdgeInsets.symmetric(horizontal: horStep / 2, vertical: verStep / 2),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -81,9 +80,11 @@ class AnimatedActiveCourse extends StatelessWidget {
               .withValues(alpha: 0.3),
           child: _hide
               ? Container()
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: _courseContent(context, name, teacher),
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: _courseContent(context, name, teacher),
+                  ),
                 ),
         ),
       ),

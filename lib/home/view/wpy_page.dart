@@ -7,8 +7,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:we_pei_yang_flutter/auth/model/banner_pic.dart';
-import 'package:we_pei_yang_flutter/auth/model/nacid_info.dart';
-import 'package:we_pei_yang_flutter/auth/network/auth_service.dart';
 import 'package:we_pei_yang_flutter/auth/network/splash_service.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
@@ -25,7 +23,6 @@ import 'package:we_pei_yang_flutter/schedule/view/wpy_course_widget.dart';
 import 'package:we_pei_yang_flutter/schedule/view/wpy_exam_widget.dart';
 import 'package:we_pei_yang_flutter/studyroom/view/widget/main_page_widget.dart';
 
-import 'dialogs/acid_check_dialog.dart';
 import 'dialogs/activity_dialog.dart';
 import 'map_calendar_page.dart';
 
@@ -43,10 +40,6 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
 
   String md = '';
 
-  ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
-  Future<NAcidInfo> acidInfo = AuthService.checkNuclearAcid();
-  bool hasShow = false;
-
   void _handleScroll() {
     if (_sc.position.maxScrollExtent - _sc.offset < 20.h &&
         showSchedule.value == true) showSchedule.value = false;
@@ -63,15 +56,6 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  void showAcidCheckDialog() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AcidCheckDialog(acidInfo, _now);
-      },
-    );
-  }
-
   @override
   void initState() {
     super.initState();
@@ -85,7 +69,7 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
     //     });
     //   });
     // }
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       // if (CommonPreferences.firstPrivacy.value == true) {
       //   showDialog(
       //       context: context,
@@ -95,15 +79,7 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
       //       });
       //   CommonPreferences.firstPrivacy.value = false;
       // }
-      var info = await acidInfo;
       if (!mounted) return;
-      if (info.id != -1 &&
-          hasShow == false &&
-          info.endTime != null &&
-          DateTime.now().isBefore(info.endTime!.add(Duration(hours: 1)))) {
-        showAcidCheckDialog();
-        hasShow = true;
-      }
 
       var _show = () {
         unawaited(_loadAndShowActivityDialog());
@@ -141,7 +117,6 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
     _tc.dispose();
     showSchedule.dispose();
     useRound.dispose();
-    _now.dispose();
     super.dispose();
   }
 

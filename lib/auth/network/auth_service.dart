@@ -5,7 +5,6 @@ import 'package:dio_cookie_caching_handler/dio_cookie_interceptor.dart';
 import 'package:flutter/material.dart' show Navigator, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:http_parser/http_parser.dart';
-import 'package:we_pei_yang_flutter/auth/model/nacid_info.dart';
 import 'package:we_pei_yang_flutter/commons/network/wpy_dio.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/util/router_manager.dart';
@@ -26,18 +25,20 @@ class AuthDio extends DioAbstract {
   @override
   List<Interceptor> interceptors = [cookieCachedHandler()];
 
-  // Only tagged iOS CID requests pause; normal API failures retain their routing.
-  ({String user, String token})? _expiredIosCid;
+  // Only tagged CID requests pause; normal API failures retain their routing.
+  ({String user, String token})? _expiredCid;
 
   bool _cidPaused(String user) =>
-      _expiredIosCid == (user: user, token: CommonPreferences.token.value);
+      _expiredCid == (user: user, token: CommonPreferences.token.value);
 
   @override
   InterceptorsWrapper? get errorInterceptor =>
       InterceptorsWrapper(onRequest: (options, handler) {
         // 请求经过异步拦截器时可能已换号，不能带新账号的 token 发送旧绑定。
-        final cidUser = options.extra['iosCidUser'];
-        if (cidUser != null && cidUser != CommonPreferences.userNumber.value) {
+        final cidUser = options.extra['cidUser'];
+        if (cidUser != null &&
+            (!CommonPreferences.isLogin.value ||
+                cidUser != CommonPreferences.userNumber.value)) {
           return handler.reject(WpyDioException(error: '推送绑定账号已切换'));
         }
         if (cidUser is String && _cidPaused(cidUser)) {
@@ -53,15 +54,19 @@ class AuthDio extends DioAbstract {
 
         // 同一账号重新登录后，旧 token 的 CID 响应也不能打断新会话。
         final request = response.requestOptions;
-        final cidUser = request.extra['iosCidUser'];
-        final staleIosCid = cidUser != null &&
-            (cidUser != CommonPreferences.userNumber.value ||
+        final cidUser = request.extra['cidUser'];
+        final staleCid = cidUser != null &&
+            (!CommonPreferences.isLogin.value ||
+                cidUser != CommonPreferences.userNumber.value ||
                 request.headers['token'] != CommonPreferences.token.value);
-        if (code == 40005 && !staleIosCid &&
+        if (staleCid) {
+          return handler.reject(WpyDioException(error: '推送绑定会话已变更'));
+        }
+        if (code == 40005 &&
             (cidUser is! String || !_cidPaused(cidUser))) {
           // Mark before navigating: a second response must not clear login input.
           if (cidUser is String) {
-            _expiredIosCid = (user: cidUser, token: CommonPreferences.token.value);
+            _expiredCid = (user: cidUser, token: CommonPreferences.token.value);
           }
           Navigator.pushNamedAndRemoveUntil(
             WePeiYangApp.navigatorState.currentContext!,
@@ -470,9 +475,8 @@ class AuthService with AsyncTimer {
     });
   }
 
-  /// iOS 在 PushManager 中串行绑定，其他平台保留原有去重策略。
-  static Future<bool> updateCid(String cid, {String? iosUser}) async {
-    if (iosUser != null && authDio._cidPaused(iosUser)) return false;
+  static Future<bool> updateCid(String cid, {String? cidUser}) async {
+    if (cidUser != null && authDio._cidPaused(cidUser)) return false;
     var success = false;
     Future<void> send() async {
       try {
@@ -480,7 +484,7 @@ class AuthService with AsyncTimer {
             data: {'cid': cid},
             options: Options(
               contentType: Headers.formUrlEncodedContentType,
-              extra: {if (iosUser != null) 'iosCidUser': iosUser},
+              extra: {if (cidUser != null) 'cidUser': cidUser},
             ));
         success = true;
       } on DioException {
@@ -488,25 +492,12 @@ class AuthService with AsyncTimer {
       }
     }
 
-    if (iosUser != null) {
+    if (cidUser != null) {
       await send();
     } else {
       await AsyncTimer.runRepeatChecked('updateCid', send);
     }
     return success;
-  }
-
-  static Future<NAcidInfo> checkNuclearAcid() async {
-    try {
-      var rsp = await authDio.get('checkHeSuan');
-      if (rsp.data['result'] == '无核酸')
-        return NAcidInfo(id: -1);
-      else
-        return NAcidInfo.fromJson(rsp.data['result']);
-    } on DioException catch (e) {
-      debugPrint(e.error.toString());
-    }
-    return NAcidInfo(id: -1);
   }
 
   static Future<bool> accountUpgrade() async {

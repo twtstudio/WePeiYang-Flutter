@@ -36,6 +36,7 @@ CMakeFiles/
 .packages
 .gradle/
 /pubspec.lock
+/pubspec_overrides.yaml
 .pub-cache/
 .pub/
 /build/
@@ -65,3 +66,5 @@ dev.keystore
 .codex
 linux/flutter/generated_plugins.cmake
 macos/Flutter/GeneratedPluginRegistrant.swift
+
+ohos/.sign/sign-config.json5

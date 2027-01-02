@@ -96,11 +96,7 @@ class IconWidget extends StatefulWidget {
       required this.isLike,
       required this.onLikePressed,
       required this.size})
-      : countNotifier = ValueNotifier(
-            (iconType == IconType.like || iconType == IconType.bottomLike) &&
-                    count < 0
-                ? 0
-                : count),
+      : countNotifier = ValueNotifier(count < 0 ? 0 : count),
         isLikedNotifier = ValueNotifier(isLike);
 
   @override
@@ -124,35 +120,16 @@ class _IconWidgetState extends State<IconWidget> {
             }
           },
           onTap: (value) async {
-            if (widget.iconType == IconType.like ||
-                widget.iconType == IconType.bottomLike) {
-              final count = widget.countNotifier.value;
-              final nextCount = value ? (count > 0 ? count - 1 : 0) : count + 1;
-              var succeeded = false;
-              await widget.onLikePressed(value, nextCount, () {
-                succeeded = true;
-                if (!mounted) return;
-                widget.countNotifier.value = nextCount;
-                widget.isLikedNotifier.value = !value;
-              }, () {});
-              return succeeded ? !value : value;
-            }
-            if (value) {
-              widget.countNotifier.value--;
-            } else {
-              widget.countNotifier.value++;
-            }
-            widget.onLikePressed(value, widget.countNotifier.value, () {
+            final count = widget.countNotifier.value;
+            final nextCount = value ? (count > 0 ? count - 1 : 0) : count + 1;
+            var succeeded = false;
+            await widget.onLikePressed(value, nextCount, () {
+              succeeded = true;
+              if (!mounted) return;
+              widget.countNotifier.value = nextCount;
               widget.isLikedNotifier.value = !value;
-            }, () {
-              if (value) {
-                widget.countNotifier.value++;
-              } else {
-                widget.countNotifier.value--;
-              }
-              setState(() {});
-            });
-            return !value;
+            }, () {});
+            return succeeded ? !value : value;
           },
           isLiked: value,
           circleColor: widget.iconType.circleColor(context),

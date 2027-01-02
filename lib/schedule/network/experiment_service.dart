@@ -193,8 +193,9 @@ class ExperimentService {
           .allMatches(rawRow) // 匹配每一行
           .map((e) => e.group(0)!.replaceAll(formatReg, "")) // 删除空格和html标签
           .toList();
-
-      expList.add(Experiment.fromRawData(items));
+      if(!items.isEmpty) {
+        expList.add(Experiment.fromRawData(items));
+      }
     }
     return expList;
   }

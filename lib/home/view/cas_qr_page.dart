@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:syncfusion_flutter_barcodes/barcodes.dart';
 import 'package:we_pei_yang_flutter/commons/network/cas_service.dart';
+import 'package:we_pei_yang_flutter/commons/platform/ohos.dart';
 import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
@@ -18,11 +19,23 @@ class RefreshNotifier extends ChangeNotifier {
   }
 }
 
-final refreshNotifier = RefreshNotifier();
 const _widgetChannel = MethodChannel('com.twt.service/widget');
 
-class CasQRPage extends StatelessWidget {
+class CasQRPage extends StatefulWidget {
   const CasQRPage({super.key});
+
+  @override
+  State<CasQRPage> createState() => _CasQRPageState();
+}
+
+class _CasQRPageState extends State<CasQRPage> {
+  final RefreshNotifier _refreshNotifier = RefreshNotifier();
+
+  @override
+  void dispose() {
+    _refreshNotifier.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,9 +64,7 @@ class CasQRPage extends StatelessWidget {
                     Icons.refresh_outlined,
                     color: WpyTheme.of(context).get(WpyColorKey.labelTextColor),
                   ),
-                  onPressed: () {
-                    refreshNotifier.refresh();
-                  },
+                  onPressed: _refreshNotifier.refresh,
                 ),
                 SizedBox(width: 10.w)
               ],
@@ -68,7 +79,7 @@ class CasQRPage extends StatelessWidget {
                 .get(WpyColorKey.primaryLightActionColor)
                 .withValues(alpha: 0.4),
             body: Center(
-              child: QRRegionWidget(),
+              child: QRRegionWidget(refreshNotifier: _refreshNotifier),
             ),
           ),
         ],
@@ -78,7 +89,14 @@ class CasQRPage extends StatelessWidget {
 }
 
 class QRRegionWidget extends StatefulWidget {
-  const QRRegionWidget({super.key});
+  const QRRegionWidget({
+    super.key,
+    this.refreshNotifier,
+    this.qrContentLoader,
+  });
+
+  final RefreshNotifier? refreshNotifier;
+  final Future<String> Function(String sid)? qrContentLoader;
 
   @override
   State<QRRegionWidget> createState() => _QRRegionWidgetState();
@@ -176,45 +194,80 @@ class _QRRegionWidgetState extends State<QRRegionWidget> {
     );
   }
 
-  DateTime? lastRefresh = null;
-  int buzyCnt = 0;
+  DateTime? lastRefresh;
+  bool _isRefreshing = false;
+  Timer? _periodUpdateCycle;
 
-  void _refresh() async {
+  Future<void> _refresh() async {
+    if (!mounted || _isRefreshing) return;
     if (lastRefresh != null &&
-        DateTime.now().difference(lastRefresh!) < Duration(seconds: 1)) return;
+        DateTime.now().difference(lastRefresh!) < Duration(seconds: 1)) {
+      return;
+    }
 
-    ToastProvider.running('正在刷新');
-    _refreshEntryQrWidget();
-    final sid = CommonPreferences.userNumber.value;
-    if (mounted) setState(() => qrContent = null);
-    final content = await CasService.getQRContent(sid);
-    qrContent = content;
-    lastRefresh = DateTime.now();
-    if (mounted) setState(() {});
-  }
-
-  late final Timer _periodUpdateCycle =
-      Timer.periodic(Duration(minutes: 2, seconds: 30), (timer) {
-    _refresh();
-  });
-
-  bool expectUpdate = false;
-
-  @override
-  void dispose() {
-    super.dispose();
-    _periodUpdateCycle.cancel();
+    _isRefreshing = true;
+    try {
+      ToastProvider.running('正在刷新');
+      _refreshEntryQrWidget();
+      final sid = CommonPreferences.userNumber.value;
+      // 取码期间可能退出或切换账号，发布到桌面前要复核当前会话。
+      final session = isOhos ? CommonPreferences.token.value : null;
+      // 从请求开始计时，避免网络耗时延长卡片上的有效期。
+      final requestedAt = DateTime.now();
+      if (mounted) setState(() => qrContent = null);
+      final loader = widget.qrContentLoader ?? CasService.getQRContent;
+      final content = await loader(sid);
+      if (!mounted) return;
+      if (session?.isNotEmpty == true &&
+          session == CommonPreferences.token.value &&
+          CommonPreferences.isLogin.value &&
+          sid == CommonPreferences.userNumber.value) {
+        unawaited(_widgetChannel.invokeMethod<void>('publishEntryQr', {
+          'account': sid,
+          'code': content,
+          'expiresAt':
+              requestedAt.add(const Duration(minutes: 3)).millisecondsSinceEpoch,
+        }).catchError((_) {}));
+      }
+      qrContent = content;
+      lastRefresh = DateTime.now();
+      setState(() {});
+    } finally {
+      _isRefreshing = false;
+    }
   }
 
   @override
   void initState() {
     super.initState();
-    refreshNotifier.addListener(() => _refresh());
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) => _refresh());
+    widget.refreshNotifier?.addListener(_refresh);
+    _periodUpdateCycle = Timer.periodic(
+      const Duration(minutes: 2, seconds: 30),
+      (_) => _refresh(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  @override
+  void didUpdateWidget(covariant QRRegionWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshNotifier != widget.refreshNotifier) {
+      oldWidget.refreshNotifier?.removeListener(_refresh);
+      widget.refreshNotifier?.addListener(_refresh);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.refreshNotifier?.removeListener(_refresh);
+    _periodUpdateCycle?.cancel();
+    super.dispose();
   }
 
   void _refreshEntryQrWidget() {
-    if (Theme.of(context).platform != TargetPlatform.android) return;
+    if (!mounted || Theme.of(context).platform != TargetPlatform.android) {
+      return;
+    }
     _widgetChannel.invokeMethod('refreshEntryQrWidget').catchError((_) {});
   }
 }
