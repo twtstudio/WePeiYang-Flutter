@@ -1,5 +1,5 @@
 import 'package:dio_cookie_caching_handler/dio_cookie_interceptor.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mutex/mutex.dart';
 import 'package:provider/provider.dart';
 import 'package:we_pei_yang_flutter/auth/network/auth_service.dart';
@@ -20,6 +20,19 @@ class _SpiderDio extends DioAbstract {
     cookieCachedHandler(),
     ClassesErrorInterceptor()
   ];
+}
+
+class MajorProjectRestoreException extends WpyDioException {
+  MajorProjectRestoreException({String? minorError, String? restoreError})
+      : super(
+          error: [
+            if (minorError != null && minorError.isNotEmpty)
+              minorError
+            else if (restoreError != null && restoreError.isNotEmpty)
+              restoreError,
+            '切回主修失败，课表和考表未更新',
+          ].join('。'),
+        );
 }
 
 class ClassesService {
@@ -51,42 +64,38 @@ class ClassesService {
       var examProvider = Provider.of<ExamProvider>(context, listen: false);
       var mtx = Mutex();
 
+      DioException? lastError;
+      bool courseUpdated = false;
+      void onFailure(DioException e) {
+        lastError = e;
+        final message = e.error?.toString();
+        ToastProvider.error(
+            message == null || message.isEmpty ? '刷新失败，请稍后重试' : message);
+        mtx.release();
+      }
+
       await mtx.acquire();
-      gpaProvider.refreshGPA(
-        onSuccess: () {
-          mtx.release();
-        },
-        onFailure: (e) {
-          ToastProvider.error(e.error.toString());
-          mtx.release();
-        },
-      );
+      gpaProvider.refreshGPA(onSuccess: mtx.release, onFailure: onFailure);
 
       await mtx.acquire();
       courseProvider.refreshCourse(
         onSuccess: () {
+          courseUpdated = true;
           mtx.release();
         },
-        onFailure: (e) {
-          ToastProvider.error(e.error.toString());
-          mtx.release();
-        },
+        onFailure: onFailure,
       );
 
       await mtx.acquire();
-      examProvider.refreshExam(
-        onSuccess: () {
-          mtx.release();
-        },
-        onFailure: (e) {
-          ToastProvider.error(e.error.toString());
-          mtx.release();
-        },
-      );
+      if (lastError is MajorProjectRestoreException) return;
+      examProvider.refreshExam(onSuccess: mtx.release, onFailure: onFailure);
 
       await mtx.acquire();
-      await ExperimentService.refreshExperiment(courseProvider);
-      ToastProvider.success("已刷新！");
+      // 课表失败时保留原缓存，避免把实验课合并到旧课表。
+      if (courseUpdated) {
+        await ExperimentService.refreshExperiment(courseProvider);
+      }
+      if (lastError == null) ToastProvider.success("已刷新！");
     } finally {
       _inProgress = false;
     }
