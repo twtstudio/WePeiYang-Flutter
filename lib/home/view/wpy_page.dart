@@ -251,8 +251,8 @@ class WPYPageState extends State<WPYPage> with SingleTickerProviderStateMixin {
   /// 宽度达到这个值（设计稿单位）时功能卡片换行铺开，不再横向滚动
   static const _largeMinWidth = 600.0;
 
-  /// 宽度达到这个值时自习室 / GPA / 考表三栏并排（每栏至少一屏手机宽度）
-  static const _panelsMinWidth = 390.0 * 3;
+  /// 扣除侧栏后每栏至少分到 340 个设计稿单位，兼容 4:3 平板横屏。
+  static const _panelsMinWidth = 340.0 * 3;
 
   static const _infoTitles = ['Study Room', 'GPA Curves', 'Exam Detail'];
 

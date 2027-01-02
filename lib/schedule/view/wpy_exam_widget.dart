@@ -100,8 +100,9 @@ class _BuildingItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locationStyle = TextUtil.base.PingFangSC.normal.label(context).sp(12);
     return Container(
-      height: 80.h,
+      constraints: BoxConstraints(minHeight: 80.h),
       width: 330.w,
       margin: EdgeInsets.symmetric(vertical: 7.5.h),
       decoration: BoxDecoration(
@@ -126,37 +127,40 @@ class _BuildingItem extends StatelessWidget {
           splashColor:
               WpyTheme.of(context).get(WpyColorKey.secondaryBackgroundColor),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 30.w),
+            padding: EdgeInsets.symmetric(horizontal: 30.w, vertical: 8.h),
             child: Row(
+              spacing: 8.w,
               children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (exam.name.length > 10)
-                          ? exam.name.substring(0, 12) + "..."
-                          : exam.name,
-                      style:
-                          TextUtil.base.PingFangSC.label(context).bold.sp(14),
-                    ),
-                    SizedBox(height: 5.h),
-                    Row(
-                      children: [
-                        Image.asset('assets/images/schedule/location.png',
-                            width: 13.r, height: 13.r),
-                        SizedBox(width: 8.w),
-                        Text(
-                          '${exam.location}-$seat',
-                          style: TextUtil.base.PingFangSC.normal
-                              .label(context)
-                              .sp(12),
-                        ),
-                      ],
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        exam.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextUtil.base.PingFangSC.label(context).bold.sp(14),
+                      ),
+                      SizedBox(height: 5.h),
+                      Row(
+                        children: [
+                          Image.asset('assets/images/schedule/location.png',
+                              width: 13.r, height: 13.r),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Wrap(
+                              spacing: 4.w,
+                              children: [
+                                Text(exam.location, style: locationStyle),
+                                Text(seat, style: locationStyle),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                Spacer(),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

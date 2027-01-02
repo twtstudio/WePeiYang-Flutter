@@ -12,9 +12,23 @@ import 'package:we_pei_yang_flutter/gpa/model/gpa_model.dart';
 import 'package:we_pei_yang_flutter/gpa/model/gpa_notifier.dart';
 
 import '../../commons/themes/wpy_theme.dart';
+import '../../commons/widgets/scroll_synchronizer.dart';
 
 /// 构建wpy_page中的gpa部分
-class GPAPreview extends StatelessWidget {
+class GPAPreview extends StatefulWidget {
+  @override
+  State<GPAPreview> createState() => _GPAPreviewState();
+}
+
+class _GPAPreviewState extends State<GPAPreview> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     var hideGPA = context.select<GPANotifier, bool>((p) => p.hideGPA);
@@ -47,14 +61,26 @@ class GPAPreview extends StatelessWidget {
       child: Card(
         elevation: 2,
         color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-        child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Column(children: <Widget>[
-            //_CurveText(),
-            SizedBox(height: 45.h),
-            _GPAIntro(),
-            GPACurve(GPAColor.blue(context), isPreview: true),
-          ]),
+        child: SynchronizedScrollArea(
+          inner: _scrollController,
+          builder: (context, physics) => SingleChildScrollView(
+            controller: _scrollController,
+            physics: physics,
+            padding: const EdgeInsets.all(8.0),
+            child: Column(children: <Widget>[
+              SizedBox(height: 45.h),
+              LayoutBuilder(
+                builder: (context, constraints) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                    child: _GPAIntro(),
+                  ),
+                ),
+              ),
+              GPACurve(GPAColor.blue(context), isPreview: true),
+            ]),
+          ),
         ),
       ),
     );
@@ -80,6 +106,7 @@ class _GPAIntro extends StatelessWidget {
     var quietPvd = context.read<GPANotifier>();
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      spacing: 12.w,
       children: <Widget>[
         InkResponse(
           onTap: () => quietPvd.type = 0,
@@ -170,13 +197,14 @@ class _GPACurveState extends State<GPACurve>
       List<Point<double>> points = [];
       List<double> curveData = notifier.curveData;
       _initPoints(points, curveData, constraints.maxWidth);
+      const curvePadding = EdgeInsets.symmetric(vertical: 15);
       return GestureDetector(
 
           /// 点击监听
           onTapDown: (TapDownDetails detail) {
-            var renderBox = context.findRenderObject() as RenderBox;
-            var localOffset = renderBox.globalToLocal(detail.globalPosition);
-            var result = _judgeTaped(localOffset, points, r: 50);
+            final position = detail.localPosition;
+            final tap = Point(position.dx, position.dy - curvePadding.top);
+            final result = _nearestPointIndex(tap, points, radius: 50);
             if (result != 0) {
               setState(() => _newTaped = result);
               notifier.index = result - 1;
@@ -185,7 +213,7 @@ class _GPACurveState extends State<GPACurve>
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 15),
+                padding: curvePadding,
                 child: Stack(
                   children: <Widget>[
                     /// Stack底层
@@ -289,17 +317,19 @@ class _GPACurveState extends State<GPACurve>
     points.add(Point(width, h1 - (list.last - minStat) / gap * h2));
   }
 
-  /// 判断触碰位置是否在任意圆内, 此处的r大于点的默认半径radius,使圆点易触
-  int _judgeTaped(Offset touchOffset, List<Point<double>> points,
-      {double r = 15.0}) {
-    var sx = touchOffset.dx;
-    var sy = touchOffset.dy;
+  /// 跳过曲线两端的辅助点，在点击半径内选择最近的学期。
+  int _nearestPointIndex(Point<double> tap, List<Point<double>> points,
+      {required double radius}) {
+    var nearestIndex = 0;
+    var nearestDistance = radius;
     for (var i = 1; i < points.length - 1; i++) {
-      var x = points[i].x;
-      var y = points[i].y;
-      if (!((sx - x) * (sx - x) + (sy - y) * (sy - y) > r * r)) return i;
+      final distance = tap.distanceTo(points[i]);
+      if (distance <= nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = i;
+      }
     }
-    return 0;
+    return nearestIndex;
   }
 }
 
