@@ -825,42 +825,44 @@ class _FloorMessageItemState extends State<FloorMessageItem> {
                 ),
               ),
         SizedBox(width: 6.w),
-        Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                // 昵称按剩余宽度自适应省略
-                Flexible(
-                  child: Text(
-                    widget.data.floor.nickname + ' ',
-                    maxLines: 1,
-                    style:
-                        TextUtil.base.primary(context).bold.sp(16).PingFangSC,
-                    overflow: TextOverflow.ellipsis,
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  // 昵称按剩余宽度自适应省略
+                  Flexible(
+                    child: Text(
+                      widget.data.floor.nickname + ' ',
+                      maxLines: 1,
+                      style:
+                          TextUtil.base.primary(context).bold.sp(16).PingFangSC,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                Text(
-                  widget.data.type == 0 ? '回复了你的冒泡' : '回复了你的评论',
-                  style: TextUtil.base.primary(context).w400.sp(16).PingFangSC,
-                ),
-              ],
-            ),
-            SizedBox(height: 2.w),
-            Text(
-              DateTime.now().difference(widget.data.floor.createAt!).inDays >= 1
-                  ? widget.data.floor.createAt!
-                      .toLocal()
-                      .toIso8601String()
-                      .replaceRange(10, 11, ' ')
-                      .substring(0, 19)
-                  : DateTime.now()
-                      .difference(widget.data.floor.createAt!)
-                      .dayHourMinuteSecondFormatted(),
-              style: TextUtil.base.sp(12).PingFangSC.w400.infoText(context),
-            ),
-          ],
+                  Text(
+                    widget.data.type == 0 ? '回复了你的冒泡' : '回复了你的评论',
+                    style: TextUtil.base.primary(context).w400.sp(16).PingFangSC,
+                  ),
+                ],
+              ),
+              SizedBox(height: 2.w),
+              Text(
+                DateTime.now().difference(widget.data.floor.createAt!).inDays >= 1
+                    ? widget.data.floor.createAt!
+                        .toLocal()
+                        .toIso8601String()
+                        .replaceRange(10, 11, ' ')
+                        .substring(0, 19)
+                    : DateTime.now()
+                        .difference(widget.data.floor.createAt!)
+                        .dayHourMinuteSecondFormatted(),
+                style: TextUtil.base.sp(12).PingFangSC.w400.infoText(context),
+              ),
+            ],
+          ),
         ),
       ],
     );
