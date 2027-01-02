@@ -107,6 +107,12 @@ class ScheduleService {
   //   _hasMinor = res.data.toString().contains("辅修");
   // }
 
+  static void _checkSession(String data) {
+    if (data.contains('统一认证系统') || data.contains('本次会话已经被过期')) {
+      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
+    }
+  }
+
   /// [getMinor] 是否获取辅修课表
   static Future<List<Course>> _getDetailTable(bool getMinor) async {
     final isMaster = ClassesService.isMaster;
@@ -138,10 +144,7 @@ class ScheduleService {
     }
     _log('STEP 5: Received response. Checking session...');
 
-    if (res.data.toString().contains('统一认证系统')) {
-      _log('Error: Session expired.');
-      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
-    }
+    _checkSession(res.data.toString());
     final ids = res.data.toString().find("\"ids\",\"([^\"]+)\"");
     if (ids.isEmpty || semesterId.isEmpty) {
       throw WpyDioException(error: '未获取到课表信息，请重新尝试');
@@ -164,14 +167,24 @@ class ScheduleService {
     return parseCourseHTML(res.data.toString());
   }
 
+  static final _tableBody = RegExp(r'<tbody\b[^>]*>([\s\S]*?)</tbody>');
+
+  // 只有所有表体都已闭合且仅含空白或空行时，才允许清空缓存。
+  static bool _isEmptyTable(String data) {
+    final openingCount = RegExp(r'<tbody\b').allMatches(data).length;
+    final bodies = _tableBody.allMatches(data).toList();
+    if (openingCount == 0 || bodies.length != openingCount) return false;
+
+    final emptyRows = RegExp(r'^\s*(?:<tr>\s*</tr>\s*)*$');
+    return bodies.every((body) => emptyRows.hasMatch(body[1]!));
+  }
+
   /// 解析请求到的html课程数据
   @visibleForTesting
   static List<Course> parseCourseHTML(String data) {
     _log('Parsing HTML data...');
 
-    /// 判断会话是否过期
-    if (data.contains("本次会话已经被过期") || data.contains('统一认证系统'))
-      throw WpyDioException(error: "办公网绑定失效，请重新绑定");
+    _checkSession(data);
 
     try {
       /// 先整理出所有的arrange对象
@@ -213,10 +226,10 @@ class ScheduleService {
         if (notContains) arrangeList.add(arrange);
       });
 
-      /// 下面的[?.]和[return]是本学期没有课程时的空判断
+      final tbody = _tableBody.firstMatch(data)?.group(1);
+      if (tbody == null) throw FormatException('缺少课表');
       List<Course> courseList = [];
-      List<String> trList =
-          data.match(r'(?<=<tbody)[^]*?(?=</tbody>)').split("</tr><tr>");
+      List<String> trList = tbody.split("</tr><tr>");
       trList.forEach((tr) {
         if (tr.isEmpty) return;
         List<String> tdList = tr.matches(r'(?<=<td>)[^]*?(?=</td>)');
@@ -274,10 +287,7 @@ class ScheduleService {
       });
       // 空结果
       if (courseList.isEmpty) {
-        final tbody = RegExp(r'<tbody\b[^>]*>([\s\S]*?)</tbody>')
-            .firstMatch(data);
-        if (tbody == null ||
-            tbody.group(1)!.trim().isNotEmpty ||
+        if (!_isEmptyTable(data) ||
             !RegExp(r'\bfillTable\s*\(').hasMatch(data) ||
             data.contains('var teachers')) {
           throw FormatException('无法确认空课表');
@@ -308,17 +318,11 @@ class ScheduleService {
           .get("https://classes.tju.edu.cn/eams/stdExamTable!examTable.action");
       _log('Exam data received. Checking session...');
 
-      if (response.data.toString().contains('统一认证系统')) {
-        throw WpyDioException(error: "办公网绑定失效，请重新绑定");
-      }
+      final data = response.data.toString();
+      _checkSession(data);
       var exams = <Exam>[];
-      String tbody =
-          response.data.toString().match(r'(?<=<tbody)[^]*?(?=</tbody>)');
-
-      if (!tbody.contains('<td>')) {
-        onResult([]);
-        return;
-      }
+      final tbody = _tableBody.firstMatch(data)?.group(1);
+      if (tbody == null) throw FormatException('缺少考表');
       List<String> trList = tbody.split("</tr><tr>");
       trList.forEach((tr) {
         List<String> tdList = tr.matches(r'(?<=<td>)[^]*?(?=</td>)');
@@ -337,6 +341,9 @@ class ScheduleService {
         exams.add(Exam(tdList[0], tdList[1], tdList[2], date, tdList[5],
             tdList[6], tdList[7], tdList[8], ext));
       });
+      if (exams.isEmpty && !_isEmptyTable(data)) {
+        throw FormatException('无法确认空考表');
+      }
       onResult(exams);
     } catch (e) {
       onFailure(
