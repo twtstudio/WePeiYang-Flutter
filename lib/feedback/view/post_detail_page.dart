@@ -217,7 +217,7 @@ class _PostDetailPageState extends State<PostDetailPage>
     _getOfficialComment(onFail: () {}, rebuild: false);
     _loadVisibleComments(
       startPage: 1,
-      minimumCount: math.max(10, _commentList.length),
+      minimumCount: math.max(FeedbackService.commentPageSize, _commentList.length),
       onSuccess: (comments, lastPage, hasReachedEnd) {
         if (!mounted) return;
         setState(() {
@@ -312,7 +312,7 @@ class _PostDetailPageState extends State<PostDetailPage>
       _getOfficialComment(onFail: onFail);
       _loadVisibleComments(
         startPage: 1,
-        minimumCount: 10,
+        minimumCount: FeedbackService.commentPageSize,
         onSuccess: onSuccess,
         onFail: onFail,
       );
@@ -327,12 +327,14 @@ class _PostDetailPageState extends State<PostDetailPage>
     List<Floor>? loadedComments,
   }) {
     final comments = loadedComments ?? <Floor>[];
-    _getComments(
-      current: startPage,
-      rebuild: false,
-      onSuccess: (pageComments, totalFloor) {
+    FeedbackService.getComments(
+      id: widget.post.id,
+      page: startPage,
+      order: order.value,
+      onlyOwner: onlyOwner.value,
+      onSuccess: (pageComments, hasReachedEnd) {
+        if (!mounted) return;
         comments.addAll(pageComments);
-        final hasReachedEnd = startPage >= totalFloor;
 
         if (comments.length >= minimumCount || hasReachedEnd) {
           onSuccess.call(comments, startPage, hasReachedEnd);
@@ -347,18 +349,11 @@ class _PostDetailPageState extends State<PostDetailPage>
           loadedComments: comments,
         );
       },
-      onFail: onFail,
-    );
-  }
-
-  _initCommentsOnly(
-      {required Function(List<Floor>) onSuccess, required Function onFail}) {
-    _getOfficialComment(onFail: onFail, rebuild: false);
-    _getComments(
-      onSuccess: (comments, _) => onSuccess.call(comments),
-      onFail: onFail,
-      current: 1,
-      rebuild: false,
+      onFailure: (e) {
+        if (!mounted) return;
+        ToastProvider.error(e.error.toString());
+        onFail.call();
+      },
     );
   }
 
@@ -385,27 +380,6 @@ class _PostDetailPageState extends State<PostDetailPage>
 
   ScreenshotController screenshotController = ScreenshotController();
   bool _savingSelectedScreenshot = false;
-
-  _getComments(
-      {required Function(List<Floor>, int) onSuccess,
-      required Function onFail,
-      int? current,
-      bool rebuild = true}) {
-    FeedbackService.getComments(
-      id: widget.post.id,
-      page: current ?? currentPage,
-      order: order.value,
-      onlyOwner: onlyOwner.value,
-      onSuccess: (comments, totalFloor) {
-        onSuccess.call(comments, totalFloor);
-        if (rebuild && mounted) setState(() {});
-      },
-      onFailure: (e) {
-        ToastProvider.error(e.error.toString());
-        onFail.call();
-      },
-    );
-  }
 
   _getOfficialComment({Function? onFail, bool rebuild = true}) {
     // 非官方贴不请求

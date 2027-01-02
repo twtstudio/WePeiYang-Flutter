@@ -606,37 +606,30 @@ class FeedbackService with AsyncTimer {
     }
   }
 
-  ///comments改成了floors，需要点赞字段
+  static const commentPageSize = 10;
+
   static getComments({
     required id,
     required order,
     required onlyOwner,
-    required void Function(List<Floor> commentList, int totalPage) onSuccess,
+    required void Function(List<Floor> commentList, bool hasReachedEnd) onSuccess,
     required OnFailure onFailure,
     required int page,
   }) async {
     try {
-      var commentResponse = await feedbackDio.get(
+      final commentResponse = await feedbackDio.get(
         'floors',
         queryParameters: {
           'post_id': '$id',
           'page': '$page',
-          'page_size': '10',
+          'page_size': '$commentPageSize',
           'order': '$order',
           'only_owner': '$onlyOwner'
         },
       );
-      List<Floor> commentList = [];
-
-      for (Map<String, dynamic> json in commentResponse.data['data']['list']) {
-        final item = Floor.fromJson(json);
-        //判断是否屏蔽
-        bool isBlock = CommentBlockCheck(item);
-        if (isBlock) continue;
-        //用户屏蔽由后端来做
-        commentList.add(item);
-      }
-      onSuccess(commentList, commentResponse.data['data']['total']);
+      final floors = FloorList.fromJson(commentResponse.data['data']).list;
+      // total 不是总页数。按原始条数判断末页，避免屏蔽词过滤后提前到底。
+      onSuccess(filterBlockedFloors(floors), floors.length < commentPageSize);
     } on DioException catch (e) {
       onFailure(e);
     }
