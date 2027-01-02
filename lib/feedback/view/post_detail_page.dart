@@ -465,6 +465,7 @@ class _PostDetailPageState extends State<PostDetailPage>
       return;
     }
 
+    final uid = CommonPreferences.lakeUidNotifier.value;
     _savingSelectedScreenshot = true;
     final selectionRevision = screenshotList.revision;
     ToastProvider.running('生成截图中');
@@ -594,7 +595,7 @@ class _PostDetailPageState extends State<PostDetailPage>
         ),
       );
       final bytes = await ScreenshotController().captureFromLongWidget(
-        InvisibleWatermarkOverlay(child: content),
+        InvisibleWatermarkOverlay(snapshotUid: uid, child: content),
         context: context,
         pixelRatio: 2,
         constraints: BoxConstraints.tightFor(width: width),
@@ -631,11 +632,13 @@ class _PostDetailPageState extends State<PostDetailPage>
     // String name,
     // Widget? widget,
   ) async {
+    final uid = CommonPreferences.lakeUidNotifier.value;
     ToastProvider.running("生成截图中");
     ui.Image? image = await _controller.captureAsUiImage(pixelRatio: 4.0);
     double? photoWidth = image?.width.toDouble();
     await _controller
         .captureFromLongWidget(InvisibleWatermarkOverlay(
+          snapshotUid: uid,
           child: Column(
             children: [
               Container(
@@ -2078,7 +2081,7 @@ class ImageSelectAndViewState extends State<ImageSelectAndView> {
                       child: WButton(
                         onPressed: () => Navigator.pushNamed(
                           context,
-                          FeedbackRouter.localImageView,
+                          FeedbackRouter.forumLocalImageView,
                           arguments:
                               LocalImageViewPageArgs(data.images, [], 1, 0),
                         ),

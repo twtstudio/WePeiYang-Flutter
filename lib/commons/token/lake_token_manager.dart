@@ -34,15 +34,18 @@ class LakeTokenManager extends TokenManagerAbstract {
   }
 
   Future<String> refreshToken() async {
+    final session = CommonPreferences.lakeSession;
     try {
       final response = await LakeTokenDio().get('auth/token', queryParameters: {
         'token': CommonPreferences.token.value,
       });
+      if (session != CommonPreferences.lakeSession) {
+        throw WpyDioException(error: '登录状态已变更');
+      }
       if (response.data['data'] != null &&
           response.data['data']['token'] != null) {
         CommonPreferences.lakeToken.value = response.data['data']['token'];
-        CommonPreferences.lakeUid.value =
-            response.data['data']['uid'].toString();
+        CommonPreferences.setLakeUid(response.data['data']['uid'].toString());
         if (response.data['data']['user'] != null) {
           CommonPreferences.isSuper.value =
               response.data['data']['user']['is_super'];

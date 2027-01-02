@@ -9,35 +9,33 @@ import 'package:we_pei_yang_flutter/commons/themes/wpy_theme.dart';
 /// 常驻全屏隐形水印层。
 ///
 /// 通过极低透明度的黑/白双色交错平铺，将当前登录用户的湖底 UID 嵌入屏幕渲染帧中：
-/// - 日常浏览时肉眼几乎不可见（单通道像素差约 3~4 个灰阶）；
-/// - 系统截屏后，通过色阶拉伸或局部直方图均衡（见 `scripts/extract_watermark.py`）可清晰还原 UID；
-/// - 双色交错确保纯白浅色页、纯黑深色页及彩色背景均保留有效水印信号；
-/// - 使用离屏 Tile 纹理 + [ui.ImageShader] 平铺 + [RepaintBoundary]，滚动时无额外重绘开销；
+/// - 黑白交错，在浅色和深色背景上保留微弱像素差，便于从原始截图中提取；
+/// - 使用离屏 Tile 纹理和 [ui.ImageShader] 平铺，通过 [RepaintBoundary] 隔离重绘；
 /// - 外层包裹 [IgnorePointer] 与 [ExcludeSemantics]，不拦截手势且不干扰无障碍读屏。
 class InvisibleWatermarkOverlay extends StatelessWidget {
   const InvisibleWatermarkOverlay({
     super.key,
     required this.child,
     this.uidListenable,
+    this.snapshotUid,
     this.enabled = true,
     this.darkInkAlpha = defaultDarkInkAlpha,
     this.lightInkAlpha = defaultLightInkAlpha,
     this.darkModeLightInkAlpha = defaultDarkModeLightInkAlpha,
   });
 
-  /// 浅色/彩色背景上生效的黑色微差透明度（白底 255 -> 251，Δ ≈ 4）。
-  static const double defaultDarkInkAlpha = 0.016;
-
-  /// 浅色模式下的白色微差透明度（彩色/深色卡片上保留信号）。
-  static const double defaultLightInkAlpha = 0.014;
-
-  /// 深色模式下的白色微差透明度（纯黑 OLED 0 -> 3，Δ ≈ 3，避免泛灰）。
-  static const double defaultDarkModeLightInkAlpha = 0.012;
+  // 8 位色深下，纯白或纯黑背景上的最大目标差值为 2 个灰阶。
+  static const double defaultDarkInkAlpha = 2 / 255;
+  static const double defaultLightInkAlpha = 2 / 255;
+  static const double defaultDarkModeLightInkAlpha = 1 / 255;
 
   final Widget child;
 
   /// 水印 UID 数据源，默认监听 [CommonPreferences.lakeUidNotifier]。
   final ValueListenable<String>? uidListenable;
+
+  /// 离屏导出传入截图开始时的 UID（空串表示无水印），不订阅全局状态。
+  final String? snapshotUid;
 
   /// 是否启用隐形水印。
   final bool enabled;
@@ -59,43 +57,42 @@ class InvisibleWatermarkOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
-
-    final listenable = uidListenable ?? CommonPreferences.lakeUidNotifier;
-    return ValueListenableBuilder<String>(
-      valueListenable: listenable,
-      child: child,
-      builder: (context, rawUid, stableChild) {
-        final text = formatWatermarkText(rawUid);
-        if (text == null) return stableChild!;
-
-        final brightness =
-            WpyTheme.maybeOf(context)?.brightness ?? Theme.of(context).brightness;
-        final effectiveLightAlpha = brightness == Brightness.dark
-            ? darkModeLightInkAlpha
-            : lightInkAlpha;
-
-        return Stack(
-          fit: StackFit.passthrough,
-          children: [
-            stableChild!,
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: true,
-                child: ExcludeSemantics(
-                  child: RepaintBoundary(
-                    child: _TiledWatermarkLayer(
-                      text: text,
-                      darkInkAlpha: darkInkAlpha,
-                      lightInkAlpha: effectiveLightAlpha,
-                    ),
-                  ),
-                ),
+    final snapshot = snapshotUid;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (enabled)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: snapshot != null
+                    ? _buildLayer(context, snapshot)
+                    : ValueListenableBuilder<String>(
+                        valueListenable: uidListenable ??
+                            CommonPreferences.lakeUidNotifier,
+                        builder: (context, uid, _) => _buildLayer(context, uid),
+                      ),
               ),
             ),
-          ],
-        );
-      },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLayer(BuildContext context, String uid) {
+    final text = formatWatermarkText(uid);
+    if (text == null) return const SizedBox.shrink();
+    final brightness =
+        WpyTheme.maybeOf(context)?.brightness ?? Theme.of(context).brightness;
+    return RepaintBoundary(
+      child: _TiledWatermarkLayer(
+        text: text,
+        darkInkAlpha: darkInkAlpha,
+        lightInkAlpha: brightness == Brightness.dark
+            ? darkModeLightInkAlpha
+            : lightInkAlpha,
+      ),
     );
   }
 }

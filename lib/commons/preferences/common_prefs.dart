@@ -23,7 +23,12 @@ class CommonPreferences {
     predictiveBackNotifier.value = predictiveBack.value;
     parallelViewNotifier.value = parallelView.value;
     allowRotationNotifier.value = allowRotation.value;
-    lakeUidNotifier.value = lakeUid.value;
+    _lakeSession = isLogin.value && token.value.isNotEmpty ? Object() : null;
+    lakeUidNotifier.value = _lakeSession != null &&
+            userNumber.value.isNotEmpty &&
+            _lakeUidOwner.value == userNumber.value
+        ? lakeUid.value
+        : '';
   }
 
   /// 天外天账号系统
@@ -52,6 +57,32 @@ class CommonPreferences {
   static final lakeToken = PrefsBean<String>('lakeToken', '');
   static final lakeUidNotifier = ValueNotifier<String>('');
   static final lakeUid = PrefsBean<String>('feedbackUid', null, lakeUidNotifier);
+  static final _lakeUidOwner = PrefsBean<String>('lakeUidOwner');
+
+  // 会话随登录、退出而变，不随同一账号的常规 token 续期而变。
+  static Object? _lakeSession;
+  static Object? get lakeSession => _lakeSession;
+
+  static void startLakeSession(String user) {
+    if (_lakeSession == null || user.isEmpty || user != userNumber.value) {
+      endLakeSession();
+    }
+    _lakeSession = Object();
+  }
+
+  static void endLakeSession() {
+    _lakeSession = null;
+    lakeToken.clear();
+    lakeUid.clear();
+    _lakeUidOwner.clear();
+  }
+
+  static void setLakeUid(String uid) {
+    if (_lakeSession == null || !isLogin.value) return;
+    lakeUid.value = uid;
+    _lakeUidOwner.value = userNumber.value;
+  }
+
   static final isSuper = PrefsBean<bool>('isSuper', false);
   static final isSchAdmin = PrefsBean<bool>('isSchAdmin', false);
   static final isStuAdmin = PrefsBean<bool>('isStuAdmin', false);
@@ -283,6 +314,7 @@ class CommonPreferences {
 
   /// 清除所有缓存
   static void clearAllPrefs() {
+    _lakeSession = null;
     sharedPref.clear();
     firstPrivacy.value = false; //隐私政策不重复显示了
     lakeUidNotifier.value = '';

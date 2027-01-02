@@ -14,6 +14,7 @@ import 'package:we_pei_yang_flutter/commons/util/mock_data.dart';
 import 'package:we_pei_yang_flutter/commons/util/toast_provider.dart';
 import 'package:we_pei_yang_flutter/commons/util/text_util.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/adaptive_viewport.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/invisible_watermark.dart';
 import 'package:we_pei_yang_flutter/feedback/view/lake_home_page/home_page.dart';
 import 'package:we_pei_yang_flutter/feedback/view/lake_home_page/lake_notifier.dart';
 import 'package:we_pei_yang_flutter/feedback/view/profile_page.dart';
@@ -119,7 +120,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _HomeTabItem(
         id: _HomeTabId.feedback,
         label: '湖底',
-        page: FeedbackHomePage(key: feedbackKey),
+        page: InvisibleWatermarkOverlay(
+          child: FeedbackHomePage(key: feedbackKey),
+        ),
         activeIcon: 'assets/images/lake.png',
         inactiveIcon: 'assets/images/lake_grey.png',
         iconWidth: 29,

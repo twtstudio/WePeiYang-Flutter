@@ -67,6 +67,9 @@ class AuthDio extends DioAbstract {
         }
         if (code == 40005 &&
             (cidUser is! String || !_cidPaused(cidUser))) {
+          if (request.headers['token'] == CommonPreferences.token.value) {
+            CommonPreferences.endLakeSession();
+          }
           // Mark before navigating: a second response must not clear login input.
           if (cidUser is String) {
             _expiredCid = (user: cidUser, token: CommonPreferences.token.value);
@@ -245,6 +248,7 @@ class AuthService with AsyncTimer {
             data: {"account": account, "password": password},
             options: Options(contentType: Headers.formUrlEncodedContentType));
         var result = rsp.data['result'];
+        CommonPreferences.startLakeSession(result['userNumber'] ?? '');
         CommonPreferences.token.value = result['token'] ?? "";
         if (CommonPreferences.account.value != account &&
             CommonPreferences.account.value != "") {
@@ -306,6 +310,7 @@ class AuthService with AsyncTimer {
             data: {"phone": phone, "code": code},
             options: Options(contentType: Headers.formUrlEncodedContentType));
         var result = rsp.data['result'];
+        CommonPreferences.startLakeSession(result['userNumber'] ?? '');
         CommonPreferences.token.value = result['token'] ?? "";
         if (CommonPreferences.phone.value != phone &&
             CommonPreferences.phone.value != "") {

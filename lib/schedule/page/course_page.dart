@@ -12,7 +12,6 @@ import 'package:we_pei_yang_flutter/commons/preferences/common_prefs.dart';
 import 'package:we_pei_yang_flutter/commons/themes/template/wpy_theme_data.dart';
 import 'package:we_pei_yang_flutter/commons/util/router_manager.dart';
 import 'package:we_pei_yang_flutter/commons/util/text_util.dart';
-import 'package:we_pei_yang_flutter/commons/widgets/invisible_watermark.dart';
 import 'package:we_pei_yang_flutter/commons/widgets/schedule_background.dart';
 import 'package:we_pei_yang_flutter/gpa/view/classes_need_vpn_dialog.dart';
 import 'package:we_pei_yang_flutter/main.dart';
@@ -81,36 +80,34 @@ class _CoursePageState extends State<CoursePage> {
     ToastProvider.running("生成截图中");
     screenshotController.captureAsUiImage(pixelRatio: 4.0).then((image) async {
       await screenshotController
-          .captureFromLongWidget(InvisibleWatermarkOverlay(
-            child: Stack(
-              children: [
-                Container(
-                  width: image?.width.toDouble(),
-                  height: image?.height.toDouble(),
-                  child: CustomPaint(
-                    painter: ScheduleBackgroundPrinter(
-                      primaryActionColor: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryActionColor),
-                      primaryLightActionColor: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryLightActionColor),
-                      primaryBackgroundColor: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryBackgroundColor),
-                      primaryLighterActionColor: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryLighterActionColor),
-                      primaryLightestActionColor: WpyTheme.of(context)
-                          .get(WpyColorKey.primaryLightestActionColor),
-                    ),
-                  ),
-                ),
-                Container(
-                  margin: EdgeInsets.symmetric(vertical: 10.r),
-                  child: CustomPaint(
-                    painter: CustomImagePainter(image!),
-                  ),
-                )
-              ],
+          .captureFromLongWidget(Stack(
+        children: [
+          Container(
+            width: image?.width.toDouble(),
+            height: image?.height.toDouble(),
+            child: CustomPaint(
+              painter: ScheduleBackgroundPrinter(
+                primaryActionColor:
+                    WpyTheme.of(context).get(WpyColorKey.primaryActionColor),
+                primaryLightActionColor: WpyTheme.of(context)
+                    .get(WpyColorKey.primaryLightActionColor),
+                primaryBackgroundColor: WpyTheme.of(context)
+                    .get(WpyColorKey.primaryBackgroundColor),
+                primaryLighterActionColor: WpyTheme.of(context)
+                    .get(WpyColorKey.primaryLighterActionColor),
+                primaryLightestActionColor: WpyTheme.of(context)
+                    .get(WpyColorKey.primaryLightestActionColor),
+              ),
             ),
-          ))
+          ),
+          Container(
+            margin: EdgeInsets.symmetric(vertical: 10.r),
+            child: CustomPaint(
+              painter: CustomImagePainter(image!),
+            ),
+          )
+        ],
+      ))
           .then((value) async {
         final fullPath = await saveImageToPath(value);
         GallerySaver.saveImage(fullPath!, albumName: "微北洋");

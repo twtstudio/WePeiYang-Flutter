@@ -163,10 +163,12 @@ class FeedbackService with AsyncTimer {
     required OnFailure onFailure,
   }) async {
     try {
+      final session = CommonPreferences.lakeSession;
       var response = await feedbackDio.get('auth/passwd', queryParameters: {
         'user': user,
         'password': passwd,
       });
+      if (session != CommonPreferences.lakeSession) return;
       if (response.data['data']['token'] != null)
         CommonPreferences.lakeToken.value = response.data['data']['token'];
       onSuccess();
@@ -722,9 +724,10 @@ class FeedbackService with AsyncTimer {
   }) async {
     if (!CommonPreferences.isLogin.value) return;
     try {
+      final session = CommonPreferences.lakeSession;
       var response = await feedbackDio.get('user');
-      CommonPreferences.lakeUid.value =
-          response.data['data']['user']['id'].toString();
+      if (session != CommonPreferences.lakeSession) return;
+      CommonPreferences.setLakeUid(response.data['data']['user']['id'].toString());
       CommonPreferences.lakeNickname.value =
           response.data['data']['user']['nickname'];
       CommonPreferences.isSuper.value =

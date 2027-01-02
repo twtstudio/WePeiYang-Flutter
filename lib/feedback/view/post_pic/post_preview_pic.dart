@@ -74,7 +74,7 @@ class OuterMultiPostPic extends StatelessWidget {
                   onTap: () {
                     Navigator.pushNamed(
                       context,
-                      FeedbackRouter.imageView,
+                      FeedbackRouter.forumImageView,
                       arguments: ImageViewPageArgs(
                           imgUrls, imgUrls.length, index, false),
                     );

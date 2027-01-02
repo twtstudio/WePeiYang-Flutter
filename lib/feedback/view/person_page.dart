@@ -182,7 +182,7 @@ class _PersonPageState extends State<PersonPage> {
               if (avatar != null && avatar != '')
                 Navigator.pushNamed(
                   context,
-                  FeedbackRouter.imageView,
+                  FeedbackRouter.forumImageView,
                   arguments: ImageViewPageArgs([avatar!], 1, 0, false),
                 );
             },

@@ -523,7 +523,7 @@ class _NCommentCardState extends State<NCommentCard>
                             onPressed: () {
                               Navigator.pushNamed(
                                 context,
-                                FeedbackRouter.imageView,
+                                FeedbackRouter.forumImageView,
                                 arguments: ImageViewPageArgs(
                                     [widget.comment.imageUrl], 1, 0, false),
                               );
@@ -562,7 +562,7 @@ class _NCommentCardState extends State<NCommentCard>
                         onPressed: () {
                           Navigator.pushNamed(
                             context,
-                            FeedbackRouter.imageView,
+                            FeedbackRouter.forumImageView,
                             arguments: ImageViewPageArgs(
                                 [widget.comment.imageUrl], 1, 0, false),
                           );

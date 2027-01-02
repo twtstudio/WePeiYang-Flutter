@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:we_pei_yang_flutter/commons/widgets/invisible_watermark.dart';
 import 'package:we_pei_yang_flutter/feedback/view/History_page.dart';
 import 'package:we_pei_yang_flutter/feedback/view/collection_page.dart';
 import 'package:we_pei_yang_flutter/feedback/view/image_view/image_view_page.dart';
@@ -32,6 +33,8 @@ class FeedbackRouter {
   static String mailbox = 'feedback/mailbox';
   static String imageView = 'feedback/image_view';
   static String localImageView = 'feedback/local_image_view';
+  static const forumImageView = 'feedback/forum_image_view';
+  static const forumLocalImageView = 'feedback/forum_local_image_view';
   static String report = 'feedback/report';
   static String reportOther = 'feedback/report_other_reason';
   static String notice = 'feedback/notice';
@@ -42,27 +45,31 @@ class FeedbackRouter {
   static String person = 'feedback/person';
   static String history = 'feedback/history';
 
+  static Widget _forum(Widget page) => InvisibleWatermarkOverlay(child: page);
+
   static final Map<String, Widget Function(dynamic arguments)> routers = {
     home: (args) => HomePage(args),
     profile: (_) => ProfilePage(),
-    detail: (args) => PostDetailPage(args),
-    commentDetail: (args) => ReplyDetailPage(args),
-    officialCommentDetail: (args) => OfficialReplyDetailPage(args),
-    newPost: (args) => NewPostPage(args),
-    search: (_) => SearchPage(),
-    searchResult: (args) => SearchResultPage(args),
+    detail: (args) => _forum(PostDetailPage(args)),
+    commentDetail: (args) => _forum(ReplyDetailPage(args)),
+    officialCommentDetail: (args) => _forum(OfficialReplyDetailPage(args)),
+    newPost: (args) => _forum(NewPostPage(args)),
+    search: (_) => _forum(SearchPage()),
+    searchResult: (args) => _forum(SearchResultPage(args)),
     imageView: (args) => ImageViewPage(args),
     localImageView: (args) => LocalImageViewPage(args),
-    mailbox: (_) => FeedbackMessagePage(),
-    report: (args) => ReportQuestionPage(args),
-    notice: (args) => FeedbackNoticePage(args),
+    forumImageView: (args) => _forum(ImageViewPage(args)),
+    forumLocalImageView: (args) => _forum(LocalImageViewPage(args)),
+    mailbox: (_) => _forum(FeedbackMessagePage()),
+    report: (args) => _forum(ReportQuestionPage(args)),
+    notice: (args) => _forum(FeedbackNoticePage(args)),
     summary: (_) =>
         Builder(builder: (context) => FeedbackSummaryPage(context: context)),
     haitang: (args) =>
         Builder(builder: (context) => FestivalPage(args, context: context)),
-    openBox: (args) => OpenBox(args),
-    collection: (_) => CollectionPage(),
-    person: (args) => PersonPage(args),
-    history: (_) => HistoryPage(),
+    openBox: (args) => _forum(OpenBox(args)),
+    collection: (_) => _forum(CollectionPage()),
+    person: (args) => _forum(PersonPage(args)),
+    history: (_) => _forum(HistoryPage()),
   };
 }
